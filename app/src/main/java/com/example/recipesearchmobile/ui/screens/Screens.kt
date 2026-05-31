@@ -79,6 +79,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.decode.SvgDecoder
+import coil.request.ImageRequest
+import coil.ImageLoader
 import com.example.recipesearchmobile.data.model.Difficulty
 import com.example.recipesearchmobile.data.model.PreferenceType
 import com.example.recipesearchmobile.data.model.Recipe
@@ -639,7 +642,11 @@ private fun RecipeHeroCard(
     ) {
         Column {
             AsyncImage(
-                model = recipe.imageUrl.toImageModel(),
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(recipe.imageUrl.toImageModel())
+                    .crossfade(true)
+                    .build(),
+                imageLoader = rememberSvgImageLoader(),
                 contentDescription = recipe.title,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -678,7 +685,11 @@ private fun RecipeListItem(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             AsyncImage(
-                model = recipe.imageUrl.toImageModel(),
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(recipe.imageUrl.toImageModel())
+                    .crossfade(true)
+                    .build(),
+                imageLoader = rememberSvgImageLoader(),
                 contentDescription = recipe.title,
                 modifier = Modifier
                     .width(104.dp)
@@ -705,6 +716,19 @@ private fun String.toImageModel(): String? {
     val normalizedBase = BuildConfig.API_BASE_URL.removeSuffix("/")
     val normalizedPath = if (startsWith("/")) this else "/$this"
     return normalizedBase + normalizedPath
+}
+
+@Composable
+private fun rememberSvgImageLoader(): ImageLoader {
+    val context = LocalContext.current
+    return remember(context) {
+        ImageLoader.Builder(context)
+            .components {
+                add(SvgDecoder.Factory())
+            }
+            .crossfade(true)
+            .build()
+    }
 }
 
 @Composable
