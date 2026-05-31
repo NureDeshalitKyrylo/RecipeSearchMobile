@@ -2,10 +2,13 @@ package com.example.recipesearchmobile.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val Purple80 = Color(0xFFD0BCFF)
-val PurpleGrey80 = Color(0xFFCCC2DC)
-val Pink80 = Color(0xFFEFB8C8)
+val TomatoRed = Color(0xFFBF4B3D)
+val OliveGreen = Color(0xFF65743A)
+val Apricot = Color(0xFFF2D6A2)
+val Cream = Color(0xFFFFF8EF)
+val Cocoa = Color(0xFF3B312C)
 
-val Purple40 = Color(0xFF6650a4)
-val PurpleGrey40 = Color(0xFF625b71)
-val Pink40 = Color(0xFF7D5260)
+val NightTomato = Color(0xFFE07A68)
+val NightOlive = Color(0xFFA0B56B)
+val NightSurface = Color(0xFF1F1A17)
+val NightBackground = Color(0xFF171310)
