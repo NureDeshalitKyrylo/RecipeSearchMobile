@@ -49,6 +49,37 @@ data class Tag(
     val name: String = "",
 )
 
+data class Ingredient(
+    val ingredientId: Int? = null,
+    val name: String = "",
+    val description: String = "",
+)
+
+data class SmartScaleSummary(
+    val smartScaleId: Int = 0,
+    val name: String = "",
+    val status: String = "",
+    val lastSync: String = "",
+    val trackedIngredientsCount: Int = 0,
+)
+
+data class StockItem(
+    val stockItemId: Int = 0,
+    val ingredientId: Int = 0,
+    val ingredientName: String = "",
+    val currentWeight: Float = 0f,
+    val unit: String = "g",
+    val lastMeasured: String = "",
+)
+
+data class SmartScaleDetails(
+    val smartScaleId: Int = 0,
+    val name: String = "",
+    val status: String = "",
+    val lastSync: String = "",
+    val stockItems: List<StockItem> = emptyList(),
+)
+
 data class Review(
     val reviewId: Int = 0,
     val recipeId: Int = 0,
@@ -73,6 +104,20 @@ data class JwtSession(
     val token: String,
     val userId: Int?,
     val role: String?,
+)
+
+data class AdminUser(
+    val username: String = "",
+    val email: String = "",
+    val role: String = "User",
+)
+
+data class AdminActivityLogEntry(
+    val adminActivityLogId: Int = 0,
+    val userId: Int = 0,
+    val actionType: String = "",
+    val details: String = "",
+    val timestamp: String = "",
 )
 
 data class RecipeDetailsBundle(

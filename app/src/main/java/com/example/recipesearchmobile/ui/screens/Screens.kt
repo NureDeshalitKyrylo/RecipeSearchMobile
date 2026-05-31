@@ -94,6 +94,11 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onRecipeClick: (Int) -> Unit,
 ) {
+    val trackedStockItems = remember(uiState.smartScaleDetailsById) {
+        uiState.smartScaleDetailsById.values
+            .flatMap { it.stockItems }
+            .distinctBy { it.ingredientId }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -118,6 +123,9 @@ fun HomeScreen(
                     item {
                         HomeHeroCard(
                             recipe = uiState.randomRecipe,
+                            recipeTags = uiState.randomRecipe?.recipeId?.let { uiState.recipeTagsByRecipeId[it] }.orEmpty(),
+                            preferences = uiState.preferences,
+                            trackedStockItems = trackedStockItems,
                             isRefreshing = uiState.isRefreshing,
                             onRefresh = onRefresh,
                             onRecipeClick = onRecipeClick,
@@ -134,6 +142,7 @@ fun HomeScreen(
                             recipe = recipe,
                             recipeTags = uiState.recipeTagsByRecipeId[recipe.recipeId].orEmpty(),
                             preferences = uiState.preferences,
+                            trackedStockItems = trackedStockItems,
                             onRecipeClick = onRecipeClick,
                         )
                     }
@@ -153,6 +162,11 @@ fun SearchScreen(
     onDifficultyClick: (Difficulty) -> Unit,
     onRecipeClick: (Int) -> Unit,
 ) {
+    val trackedStockItems = remember(uiState.smartScaleDetailsById) {
+        uiState.smartScaleDetailsById.values
+            .flatMap { it.stockItems }
+            .distinctBy { it.ingredientId }
+    }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -228,6 +242,7 @@ fun SearchScreen(
                     recipe = recipe,
                     recipeTags = uiState.recipeTagsByRecipeId[recipe.recipeId].orEmpty(),
                     preferences = uiState.preferences,
+                    trackedStockItems = trackedStockItems,
                     onRecipeClick = onRecipeClick,
                 )
             }
@@ -430,6 +445,495 @@ fun ProfileScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PantryScreen(
+    uiState: RecipeSearchUiState,
+    onRefresh: () -> Unit,
+    onCreateScale: (String) -> Unit,
+    onDeleteScale: (Int) -> Unit,
+    onSelectScale: (Int) -> Unit,
+    onAddIngredientToScale: (Int) -> Unit,
+    onRemoveIngredientFromScale: (Int) -> Unit,
+) {
+    val currentScale = uiState.selectedSmartScaleId?.let { uiState.smartScaleDetailsById[it] }
+    val trackedIngredientIds = currentScale?.stockItems?.map { it.ingredientId }?.toSet().orEmpty()
+    val availableIngredientsToTrack = uiState.pantryIngredients.filter { ingredient ->
+        ingredient.ingredientId != null && ingredient.ingredientId !in trackedIngredientIds
+    }
+    var newScaleName by rememberSaveable { mutableStateOf("") }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "IoT pantry",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Відстеження інгредієнтів працює через Smart Scale: якщо IoT немає, живих вагових даних теж не буде.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                IconButton(onClick = onRefresh) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = "Refresh IoT pantry")
+                }
+            }
+        }
+        if (uiState.isPantryLoading) {
+            item {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        }
+        if (uiState.currentSession == null) {
+            item {
+                EmptyStateCard(
+                    title = "Login required",
+                    subtitle = "Увійди в акаунт, щоб підключати Smart Scale і бачити tracked ingredients.",
+                )
+            }
+            item {
+                SectionHeader(
+                    title = "Available ingredients",
+                    subtitle = "Публічний довідник інгредієнтів, які можна буде під’єднати після авторизації.",
+                )
+            }
+            items(uiState.pantryIngredients, key = { it.ingredientId ?: it.name }) { ingredient ->
+                ElevatedCard(modifier = Modifier.padding(horizontal = 20.dp)) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(ingredient.name, style = MaterialTheme.typography.titleMedium)
+                        Text(ingredient.description, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            return@LazyColumn
+        }
+
+        item {
+            ElevatedCard {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("Add Smart Scale", style = MaterialTheme.typography.titleLarge)
+                    OutlinedTextField(
+                        value = newScaleName,
+                        onValueChange = { newScaleName = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Scale name") },
+                        placeholder = { Text("Kitchen scale #1") },
+                        singleLine = true,
+                    )
+                    Button(
+                        onClick = {
+                            onCreateScale(newScaleName.trim())
+                            newScaleName = ""
+                        },
+                        enabled = newScaleName.isNotBlank(),
+                    ) {
+                        Text("Create Smart Scale")
+                    }
+                }
+            }
+        }
+
+        if (uiState.smartScales.isEmpty()) {
+            item {
+                EmptyStateCard(
+                    title = "IoT ще не підключено",
+                    subtitle = "Без Smart Scale мобільний клієнт не може показувати live-вагу інгредієнтів. Створи scale, а далі прив’яжи до неї інгредієнти для відстеження.",
+                )
+            }
+        } else {
+            item {
+                SectionHeader(
+                    title = "My Smart Scales",
+                    subtitle = "Обери підключену вагу, щоб бачити статус IoT і склад запасів.",
+                )
+            }
+            item {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    uiState.smartScales.forEach { scale ->
+                        FilterChip(
+                            selected = uiState.selectedSmartScaleId == scale.smartScaleId,
+                            onClick = { onSelectScale(scale.smartScaleId) },
+                            label = { Text("${scale.name} (${scale.trackedIngredientsCount})") },
+                        )
+                    }
+                }
+            }
+            currentScale?.let { scale ->
+                item {
+                    ElevatedCard {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(scale.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text("Status: ${scale.status}")
+                            Text("Last sync: ${scale.lastSync}")
+                            if (!scale.status.equals("Online", ignoreCase = true)) {
+                                Text(
+                                    text = "IoT зараз неактивний, тому показуються останні збережені виміри.",
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            } else {
+                                Text(
+                                    text = "IoT активний: вагові дані інгредієнтів можуть оновлюватися через report endpoint.",
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            TextButton(onClick = { onDeleteScale(scale.smartScaleId) }) {
+                                Text("Delete scale")
+                            }
+                        }
+                    }
+                }
+                item {
+                    SectionHeader(
+                        title = "Tracked ingredients",
+                        subtitle = "Саме ці інгредієнти прив’язані до IoT-ваги і мають вагові показники.",
+                    )
+                }
+                if (scale.stockItems.isEmpty()) {
+                    item {
+                        EmptyStateCard(
+                            title = "Ще нічого не відстежується",
+                            subtitle = "Додай хоча б один інгредієнт нижче, щоб Smart Scale почала вести stock.",
+                        )
+                    }
+                } else {
+                    items(scale.stockItems, key = { it.stockItemId }) { stockItem ->
+                        ElevatedCard(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(stockItem.ingredientName, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        "${stockItem.currentWeight.toInt()} ${stockItem.unit} • ${stockItem.lastMeasured}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
+                                TextButton(onClick = { onRemoveIngredientFromScale(stockItem.stockItemId) }) {
+                                    Text("Remove")
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    SectionHeader(
+                        title = "Add to tracking",
+                        subtitle = "Інгредієнти з каталогу, які ще не прив’язані до вибраної IoT-ваги.",
+                    )
+                }
+                if (availableIngredientsToTrack.isEmpty()) {
+                    item {
+                        EmptyStateCard(
+                            title = "Усі доступні інгредієнти вже підключені",
+                            subtitle = "Щоб розширити список, додай нові інгредієнти в admin-консолі.",
+                        )
+                    }
+                } else {
+                    item {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            availableIngredientsToTrack.forEach { ingredient ->
+                                ingredient.ingredientId?.let { ingredientId ->
+                                    AssistChip(
+                                        onClick = { onAddIngredientToScale(ingredientId) },
+                                        label = { Text(ingredient.name) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item { Spacer(modifier = Modifier.height(24.dp)) }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AdminScreen(
+    uiState: RecipeSearchUiState,
+    onRefresh: () -> Unit,
+    onCreateTag: (String) -> Unit,
+    onDeleteTag: (Int) -> Unit,
+    onCreateIngredient: (String, String) -> Unit,
+    onDeleteIngredient: (Int) -> Unit,
+    onDeleteRecipe: (Int) -> Unit,
+) {
+    if (uiState.currentSession?.role != "Admin") {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            EmptyStateCard(
+                title = "Admin access required",
+                subtitle = "Увійди під роллю Admin, щоб керувати контентом і дивитися журнал дій.",
+            )
+        }
+        return
+    }
+
+    var newTagName by rememberSaveable { mutableStateOf("") }
+    var newIngredientName by rememberSaveable { mutableStateOf("") }
+    var newIngredientDescription by rememberSaveable { mutableStateOf("") }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Admin console",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Базове керування тегами, інгредієнтами, рецептами та журналом дій.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                IconButton(onClick = onRefresh) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = "Refresh admin data")
+                }
+            }
+        }
+        if (uiState.isAdminDataLoading) {
+            item {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        }
+        item {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AdminMetricCard("Recipes", uiState.recipes.size.toString())
+                AdminMetricCard("Tags", uiState.tags.size.toString())
+                AdminMetricCard("Ingredients", uiState.adminIngredients.size.toString())
+                AdminMetricCard("Users", uiState.adminUsers.size.toString())
+            }
+        }
+        item {
+            ElevatedCard {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("Create tag", style = MaterialTheme.typography.titleLarge)
+                    OutlinedTextField(
+                        value = newTagName,
+                        onValueChange = { newTagName = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Tag name") },
+                        singleLine = true,
+                    )
+                    Button(
+                        onClick = {
+                            onCreateTag(newTagName.trim())
+                            newTagName = ""
+                        },
+                        enabled = newTagName.isNotBlank(),
+                    ) {
+                        Text("Create tag")
+                    }
+                }
+            }
+        }
+        item {
+            SectionHeader(
+                title = "Tags",
+                subtitle = "Видаляй зайві теги або додай нові для фільтрації й preferences.",
+            )
+        }
+        items(uiState.tags, key = { it.tagId ?: it.name }) { tag ->
+            ElevatedCard(modifier = Modifier.padding(horizontal = 20.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(tag.name, style = MaterialTheme.typography.titleMedium)
+                    if (tag.tagId != null) {
+                        TextButton(onClick = { onDeleteTag(tag.tagId) }) {
+                            Text("Delete")
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            ElevatedCard {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("Create ingredient", style = MaterialTheme.typography.titleLarge)
+                    OutlinedTextField(
+                        value = newIngredientName,
+                        onValueChange = { newIngredientName = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Ingredient name") },
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = newIngredientDescription,
+                        onValueChange = { newIngredientDescription = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Short description") },
+                    )
+                    Button(
+                        onClick = {
+                            onCreateIngredient(newIngredientName.trim(), newIngredientDescription.trim())
+                            newIngredientName = ""
+                            newIngredientDescription = ""
+                        },
+                        enabled = newIngredientName.isNotBlank() && newIngredientDescription.isNotBlank(),
+                    ) {
+                        Text("Create ingredient")
+                    }
+                }
+            }
+        }
+        item {
+            SectionHeader(
+                title = "Ingredients",
+                subtitle = "Список інгредієнтів із backend API `Ingredient`.",
+            )
+        }
+        items(uiState.adminIngredients, key = { it.ingredientId ?: it.name }) { ingredient ->
+            ElevatedCard(modifier = Modifier.padding(horizontal = 20.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(ingredient.name, style = MaterialTheme.typography.titleMedium)
+                        Text(ingredient.description, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    ingredient.ingredientId?.let { ingredientId ->
+                        TextButton(onClick = { onDeleteIngredient(ingredientId) }) {
+                            Text("Delete")
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            SectionHeader(
+                title = "Recipe moderation",
+                subtitle = "Швидке видалення рецептів із каталогу.",
+            )
+        }
+        items(uiState.recipes, key = { it.recipeId ?: it.title }) { recipe ->
+            ElevatedCard(modifier = Modifier.padding(horizontal = 20.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(recipe.title, style = MaterialTheme.typography.titleMedium)
+                        Text(recipe.description, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    recipe.recipeId?.let { recipeId ->
+                        TextButton(onClick = { onDeleteRecipe(recipeId) }) {
+                            Text("Delete")
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            SectionHeader(
+                title = "Users",
+                subtitle = "Поточний список користувачів із ролями.",
+            )
+        }
+        items(uiState.adminUsers, key = { it.email }) { user ->
+            ElevatedCard(modifier = Modifier.padding(horizontal = 20.dp)) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(user.username, style = MaterialTheme.typography.titleMedium)
+                    Text(user.email, style = MaterialTheme.typography.bodyMedium)
+                    Text(user.role, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        item {
+            SectionHeader(
+                title = "Admin activity log",
+                subtitle = "Останні дії адміністраторів, які пише бекенд.",
+            )
+        }
+        items(uiState.adminLogs.take(20), key = { it.adminActivityLogId }) { log ->
+            ElevatedCard(modifier = Modifier.padding(horizontal = 20.dp)) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(log.actionType, style = MaterialTheme.typography.titleMedium)
+                    Text(log.details, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        text = "User ${log.userId} • ${log.timestamp}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+        item { Spacer(modifier = Modifier.height(24.dp)) }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun RecipeDetailsScreen(
@@ -441,6 +945,11 @@ fun RecipeDetailsScreen(
 ) {
     val details = uiState.recipeDetails[recipeId]
     val context = LocalContext.current
+    val trackedStockItems = remember(uiState.smartScaleDetailsById) {
+        uiState.smartScaleDetailsById.values
+            .flatMap { it.stockItems }
+            .distinctBy { it.ingredientId }
+    }
     var rating by rememberSaveable { mutableIntStateOf(5) }
     var comment by rememberSaveable { mutableStateOf("") }
 
@@ -495,7 +1004,10 @@ fun RecipeDetailsScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     item {
-                        RecipeHeroCard(recipe = details.recipe)
+                        RecipeHeroCard(
+                            recipe = details.recipe,
+                            trackedStockItems = trackedStockItems,
+                        )
                     }
                     item {
                         PreferenceMatchCard(
@@ -534,6 +1046,12 @@ fun RecipeDetailsScreen(
                             Text("${ingredient.amount} ${ingredient.unit}")
                         }
                         HorizontalDivider()
+                    }
+                    item {
+                        IoTRecipeMatchCard(
+                            recipe = details.recipe,
+                            trackedStockItems = trackedStockItems,
+                        )
                     }
                     item {
                         SectionHeader(
@@ -634,6 +1152,9 @@ fun RecipeDetailsScreen(
 @Composable
 private fun HomeHeroCard(
     recipe: Recipe?,
+    recipeTags: List<RecipeTag>,
+    preferences: List<UserPreference>,
+    trackedStockItems: List<com.example.recipesearchmobile.data.model.StockItem>,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onRecipeClick: (Int) -> Unit,
@@ -674,7 +1195,13 @@ private fun HomeHeroCard(
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
             if (recipe != null && recipe.recipeId != null) {
-                RecipeHeroCard(recipe = recipe, onClick = { onRecipeClick(recipe.recipeId) })
+                RecipeHeroCard(
+                    recipe = recipe,
+                    recipeTags = recipeTags,
+                    preferences = preferences,
+                    trackedStockItems = trackedStockItems,
+                    onClick = { onRecipeClick(recipe.recipeId) },
+                )
             } else {
                 EmptyStateCard(
                     title = "Поки немає випадкового рецепта",
@@ -690,6 +1217,7 @@ private fun RecipeHeroCard(
     recipe: Recipe,
     recipeTags: List<RecipeTag> = emptyList(),
     preferences: List<UserPreference> = emptyList(),
+    trackedStockItems: List<com.example.recipesearchmobile.data.model.StockItem> = emptyList(),
     onClick: (() -> Unit)? = null,
 ) {
     ElevatedCard(
@@ -724,6 +1252,7 @@ private fun RecipeHeroCard(
                     AssistChip(onClick = {}, label = { Text("${"%.1f".format(recipe.averageRating)}/5") })
                 }
                 PreferenceMarkers(recipeTags = recipeTags, preferences = preferences)
+                IoTAvailabilityBadge(recipe = recipe, trackedStockItems = trackedStockItems)
                 Text(recipe.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(recipe.description, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
@@ -736,6 +1265,7 @@ private fun RecipeListItem(
     recipe: Recipe,
     recipeTags: List<RecipeTag>,
     preferences: List<UserPreference>,
+    trackedStockItems: List<com.example.recipesearchmobile.data.model.StockItem>,
     onRecipeClick: (Int) -> Unit,
 ) {
     val recipeId = recipe.recipeId ?: return
@@ -768,6 +1298,7 @@ private fun RecipeListItem(
                 Text(recipe.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(recipe.description, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 PreferenceMarkers(recipeTags = recipeTags, preferences = preferences, compact = true)
+                IoTAvailabilityBadge(recipe = recipe, trackedStockItems = trackedStockItems, compact = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${recipe.cookingMinutes} min", color = MaterialTheme.colorScheme.primary)
                     Text(recipe.difficulty.name, color = MaterialTheme.colorScheme.secondary)
@@ -823,6 +1354,81 @@ private fun PreferenceMatchCard(
                             ),
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun IoTAvailabilityBadge(
+    recipe: Recipe,
+    trackedStockItems: List<com.example.recipesearchmobile.data.model.StockItem>,
+    compact: Boolean = false,
+) {
+    val matchedStock = remember(recipe, trackedStockItems) {
+        trackedStockItems.filter { stockItem ->
+            recipe.ingredients.any { ingredient -> ingredient.ingredientId == stockItem.ingredientId }
+        }
+    }
+
+    if (matchedStock.isEmpty()) return
+
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        AssistChip(
+            onClick = {},
+            label = {
+                Text(
+                    if (compact) {
+                        "IoT ${matchedStock.size}"
+                    } else {
+                        "IoT tracks ${matchedStock.size} ingredient(s)"
+                    }
+                )
+            },
+            colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun IoTRecipeMatchCard(
+    recipe: Recipe,
+    trackedStockItems: List<com.example.recipesearchmobile.data.model.StockItem>,
+) {
+    val matchedStock = remember(recipe, trackedStockItems) {
+        trackedStockItems.filter { stockItem ->
+            recipe.ingredients.any { ingredient -> ingredient.ingredientId == stockItem.ingredientId }
+        }
+    }
+
+    if (matchedStock.isEmpty()) return
+
+    ElevatedCard {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("IoT ingredient status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                "Для цього рецепта вже відстежуються інгредієнти через Smart Scale.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            matchedStock.forEach { stockItem ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stockItem.ingredientName)
+                    Text("${stockItem.currentWeight.toInt()} ${stockItem.unit}")
                 }
             }
         }
@@ -1085,6 +1691,20 @@ private fun NutritionMetric(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(label, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun AdminMetricCard(label: String, value: String) {
+    ElevatedCard {
+        Column(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(label, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        }
     }
 }
 

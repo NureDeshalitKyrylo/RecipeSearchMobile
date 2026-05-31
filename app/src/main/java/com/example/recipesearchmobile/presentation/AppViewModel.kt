@@ -7,11 +7,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.recipesearchmobile.data.AppContainer
 import com.example.recipesearchmobile.data.model.Difficulty
+import com.example.recipesearchmobile.data.model.Ingredient
 import com.example.recipesearchmobile.data.model.JwtSession
 import com.example.recipesearchmobile.data.model.PreferenceType
+import com.example.recipesearchmobile.data.model.AdminActivityLogEntry
+import com.example.recipesearchmobile.data.model.AdminUser
 import com.example.recipesearchmobile.data.model.Recipe
 import com.example.recipesearchmobile.data.model.RecipeDetailsBundle
 import com.example.recipesearchmobile.data.model.RecipeTag
+import com.example.recipesearchmobile.data.model.SmartScaleDetails
+import com.example.recipesearchmobile.data.model.SmartScaleSummary
 import com.example.recipesearchmobile.data.model.Tag
 import com.example.recipesearchmobile.data.model.UserPreference
 import kotlinx.coroutines.launch
@@ -30,10 +35,19 @@ data class RecipeSearchUiState(
     val searchQuery: String = "",
     val currentSession: JwtSession? = null,
     val preferences: List<UserPreference> = emptyList(),
+    val adminIngredients: List<Ingredient> = emptyList(),
+    val adminUsers: List<AdminUser> = emptyList(),
+    val adminLogs: List<AdminActivityLogEntry> = emptyList(),
+    val smartScales: List<SmartScaleSummary> = emptyList(),
+    val smartScaleDetailsById: Map<Int, SmartScaleDetails> = emptyMap(),
+    val pantryIngredients: List<Ingredient> = emptyList(),
+    val selectedSmartScaleId: Int? = null,
     val recipeTagsByRecipeId: Map<Int, List<RecipeTag>> = emptyMap(),
     val recipeDetails: Map<Int, RecipeDetailsBundle> = emptyMap(),
     val errorMessage: String? = null,
     val infoMessage: String? = null,
+    val isAdminDataLoading: Boolean = false,
+    val isPantryLoading: Boolean = false,
 )
 
 class AppViewModel(
@@ -56,6 +70,39 @@ class AppViewModel(
                 val randomRecipe = runCatching { appContainer.recipeRepository.getRandomRecipe() }.getOrNull()
                 val preferences = session?.token?.let { appContainer.preferenceRepository.getPreferences(it) }.orEmpty()
                 val recipeTagsByRecipeId = loadRecipeTags(recipes)
+                val adminIngredients = if (session?.role == "Admin") {
+                    runCatching { appContainer.adminRepository.getIngredients() }.getOrDefault(emptyList())
+                } else {
+                    emptyList()
+                }
+                val adminUsers = if (session?.role == "Admin") {
+                    session.token.let { token ->
+                        runCatching { appContainer.adminRepository.getUsers(token) }.getOrDefault(emptyList())
+                    }
+                } else {
+                    emptyList()
+                }
+                val adminLogs = if (session?.role == "Admin") {
+                    session.token.let { token ->
+                        runCatching { appContainer.adminRepository.getLogs(token) }.getOrDefault(emptyList())
+                    }
+                } else {
+                    emptyList()
+                }
+                val pantryIngredients = runCatching {
+                    appContainer.smartScaleRepository.getAvailableIngredients()
+                }.getOrDefault(emptyList())
+                val smartScales = session?.token?.let { token ->
+                    runCatching { appContainer.smartScaleRepository.getScales(token) }.getOrDefault(emptyList())
+                }.orEmpty()
+                val initialSelectedScaleId = smartScales.firstOrNull()?.smartScaleId
+                val smartScaleDetailsById = initialSelectedScaleId?.let { scaleId ->
+                    session?.token?.let { token ->
+                        runCatching {
+                            mapOf(scaleId to appContainer.smartScaleRepository.getScaleDetails(token, scaleId))
+                        }.getOrDefault(emptyMap())
+                    }
+                }.orEmpty()
                 uiState = uiState.copy(
                     isBootstrapping = false,
                     recipes = recipes,
@@ -64,6 +111,13 @@ class AppViewModel(
                     randomRecipe = randomRecipe,
                     currentSession = session,
                     preferences = preferences,
+                    adminIngredients = adminIngredients,
+                    adminUsers = adminUsers,
+                    adminLogs = adminLogs,
+                    pantryIngredients = pantryIngredients,
+                    smartScales = smartScales,
+                    selectedSmartScaleId = initialSelectedScaleId,
+                    smartScaleDetailsById = smartScaleDetailsById,
                     recipeTagsByRecipeId = recipeTagsByRecipeId,
                 )
             }.getOrElse { throwable ->
@@ -96,6 +150,41 @@ class AppViewModel(
                 )
             }
         }
+    }
+
+    fun refreshRandomRecipe() {
+        viewModelScope.launch {
+            uiState = uiState.copy(isRefreshing = true, errorMessage = null, infoMessage = null)
+            runCatching {
+                val randomRecipe = appContainer.recipeRepository.getRandomRecipe()
+                val recipeTagsByRecipeId = randomRecipe.recipeId
+                    ?.let { recipeId ->
+                        uiState.recipeTagsByRecipeId + (
+                            recipeId to runCatching {
+                                appContainer.recipeRepository.getRecipeTags(recipeId)
+                            }.getOrDefault(emptyList())
+                        )
+                    }
+                    ?: uiState.recipeTagsByRecipeId
+
+                uiState = uiState.copy(
+                    isRefreshing = false,
+                    randomRecipe = randomRecipe,
+                    recipeTagsByRecipeId = recipeTagsByRecipeId,
+                    infoMessage = "Випадковий рецепт оновлено",
+                )
+            }.getOrElse { throwable ->
+                uiState = uiState.copy(
+                    isRefreshing = false,
+                    errorMessage = throwable.message ?: "Не вдалося отримати випадковий рецепт",
+                )
+            }
+        }
+    }
+
+    fun refreshRandomRecipeFromShake() {
+        uiState = uiState.copy(infoMessage = "Струс зафіксовано, шукаю новий рецепт")
+        refreshRandomRecipe()
     }
 
     fun updateSearchQuery(query: String) {
@@ -172,10 +261,44 @@ class AppViewModel(
             runCatching {
                 val session = appContainer.authRepository.login(email, password)
                 val preferences = appContainer.preferenceRepository.getPreferences(session.token)
+                val adminIngredients = if (session.role == "Admin") {
+                    runCatching { appContainer.adminRepository.getIngredients() }.getOrDefault(emptyList())
+                } else {
+                    emptyList()
+                }
+                val adminUsers = if (session.role == "Admin") {
+                    runCatching { appContainer.adminRepository.getUsers(session.token) }.getOrDefault(emptyList())
+                } else {
+                    emptyList()
+                }
+                val adminLogs = if (session.role == "Admin") {
+                    runCatching { appContainer.adminRepository.getLogs(session.token) }.getOrDefault(emptyList())
+                } else {
+                    emptyList()
+                }
+                val pantryIngredients = runCatching {
+                    appContainer.smartScaleRepository.getAvailableIngredients()
+                }.getOrDefault(emptyList())
+                val smartScales = runCatching {
+                    appContainer.smartScaleRepository.getScales(session.token)
+                }.getOrDefault(emptyList())
+                val initialSelectedScaleId = smartScales.firstOrNull()?.smartScaleId
+                val smartScaleDetailsById = initialSelectedScaleId?.let { scaleId ->
+                    runCatching {
+                        mapOf(scaleId to appContainer.smartScaleRepository.getScaleDetails(session.token, scaleId))
+                    }.getOrDefault(emptyMap())
+                }.orEmpty()
                 uiState = uiState.copy(
                     isRefreshing = false,
                     currentSession = session,
                     preferences = preferences,
+                    adminIngredients = adminIngredients,
+                    adminUsers = adminUsers,
+                    adminLogs = adminLogs,
+                    pantryIngredients = pantryIngredients,
+                    smartScales = smartScales,
+                    selectedSmartScaleId = initialSelectedScaleId,
+                    smartScaleDetailsById = smartScaleDetailsById,
                     infoMessage = "Вхід виконано успішно",
                 )
             }.getOrElse { throwable ->
@@ -214,8 +337,359 @@ class AppViewModel(
             uiState = uiState.copy(
                 currentSession = null,
                 preferences = emptyList(),
+                adminIngredients = emptyList(),
+                adminUsers = emptyList(),
+                adminLogs = emptyList(),
+                smartScales = emptyList(),
+                smartScaleDetailsById = emptyMap(),
+                selectedSmartScaleId = null,
                 infoMessage = "Сесію очищено",
             )
+        }
+    }
+
+    fun loadPantry() {
+        viewModelScope.launch {
+            uiState = uiState.copy(isPantryLoading = true, errorMessage = null)
+            runCatching {
+                val pantryIngredients = appContainer.smartScaleRepository.getAvailableIngredients()
+                val session = uiState.currentSession
+                if (session == null) {
+                    uiState = uiState.copy(
+                        isPantryLoading = false,
+                        pantryIngredients = pantryIngredients,
+                        smartScales = emptyList(),
+                        smartScaleDetailsById = emptyMap(),
+                        selectedSmartScaleId = null,
+                    )
+                } else {
+                    val smartScales = appContainer.smartScaleRepository.getScales(session.token)
+                    val selectedScaleId = uiState.selectedSmartScaleId
+                        ?.takeIf { existingId -> smartScales.any { it.smartScaleId == existingId } }
+                        ?: smartScales.firstOrNull()?.smartScaleId
+                    val smartScaleDetailsById = selectedScaleId?.let { scaleId ->
+                        uiState.smartScaleDetailsById + (
+                            scaleId to appContainer.smartScaleRepository.getScaleDetails(session.token, scaleId)
+                        )
+                    } ?: emptyMap()
+                    uiState = uiState.copy(
+                        isPantryLoading = false,
+                        pantryIngredients = pantryIngredients,
+                        smartScales = smartScales,
+                        selectedSmartScaleId = selectedScaleId,
+                        smartScaleDetailsById = smartScaleDetailsById,
+                    )
+                }
+            }.getOrElse { throwable ->
+                uiState = uiState.copy(
+                    isPantryLoading = false,
+                    errorMessage = throwable.message ?: "Не вдалося завантажити IoT-дані",
+                )
+            }
+        }
+    }
+
+    fun selectSmartScale(smartScaleId: Int) {
+        val token = uiState.currentSession?.token ?: return
+        viewModelScope.launch {
+            uiState = uiState.copy(isPantryLoading = true, errorMessage = null)
+            runCatching {
+                val details = appContainer.smartScaleRepository.getScaleDetails(token, smartScaleId)
+                uiState = uiState.copy(
+                    isPantryLoading = false,
+                    selectedSmartScaleId = smartScaleId,
+                    smartScaleDetailsById = uiState.smartScaleDetailsById + (smartScaleId to details),
+                )
+            }.getOrElse { throwable ->
+                uiState = uiState.copy(
+                    isPantryLoading = false,
+                    errorMessage = throwable.message ?: "Не вдалося відкрити Smart Scale",
+                )
+            }
+        }
+    }
+
+    fun createSmartScale(name: String) {
+        val token = uiState.currentSession?.token ?: return
+        viewModelScope.launch {
+            uiState = uiState.copy(isPantryLoading = true, errorMessage = null, infoMessage = null)
+            runCatching {
+                appContainer.smartScaleRepository.createScale(token, name)
+                val smartScales = appContainer.smartScaleRepository.getScales(token)
+                val selectedScaleId = smartScales.lastOrNull()?.smartScaleId ?: smartScales.firstOrNull()?.smartScaleId
+                val smartScaleDetailsById = selectedScaleId?.let { scaleId ->
+                    uiState.smartScaleDetailsById + (
+                        scaleId to appContainer.smartScaleRepository.getScaleDetails(token, scaleId)
+                    )
+                } ?: emptyMap()
+                uiState = uiState.copy(
+                    isPantryLoading = false,
+                    smartScales = smartScales,
+                    selectedSmartScaleId = selectedScaleId,
+                    smartScaleDetailsById = smartScaleDetailsById,
+                    infoMessage = "Smart Scale створено",
+                )
+            }.getOrElse { throwable ->
+                uiState = uiState.copy(
+                    isPantryLoading = false,
+                    errorMessage = throwable.message ?: "Не вдалося створити Smart Scale",
+                )
+            }
+        }
+    }
+
+    fun deleteSmartScale(smartScaleId: Int) {
+        val token = uiState.currentSession?.token ?: return
+        viewModelScope.launch {
+            uiState = uiState.copy(isPantryLoading = true, errorMessage = null, infoMessage = null)
+            runCatching {
+                appContainer.smartScaleRepository.deleteScale(token, smartScaleId)
+                val smartScales = appContainer.smartScaleRepository.getScales(token)
+                val selectedScaleId = if (uiState.selectedSmartScaleId == smartScaleId) {
+                    smartScales.firstOrNull()?.smartScaleId
+                } else {
+                    uiState.selectedSmartScaleId?.takeIf { currentId -> smartScales.any { it.smartScaleId == currentId } }
+                }
+                val smartScaleDetailsById = uiState.smartScaleDetailsById
+                    .filterKeys { it != smartScaleId }
+                    .toMutableMap()
+                if (selectedScaleId != null && !smartScaleDetailsById.containsKey(selectedScaleId)) {
+                    smartScaleDetailsById[selectedScaleId] =
+                        appContainer.smartScaleRepository.getScaleDetails(token, selectedScaleId)
+                }
+                uiState = uiState.copy(
+                    isPantryLoading = false,
+                    smartScales = smartScales,
+                    selectedSmartScaleId = selectedScaleId,
+                    smartScaleDetailsById = smartScaleDetailsById,
+                    infoMessage = "Smart Scale видалено",
+                )
+            }.getOrElse { throwable ->
+                uiState = uiState.copy(
+                    isPantryLoading = false,
+                    errorMessage = throwable.message ?: "Не вдалося видалити Smart Scale",
+                )
+            }
+        }
+    }
+
+    fun addIngredientToSelectedScale(ingredientId: Int) {
+        val token = uiState.currentSession?.token ?: return
+        val scaleId = uiState.selectedSmartScaleId ?: return
+        val currentDetails = uiState.smartScaleDetailsById[scaleId] ?: return
+
+        if (currentDetails.stockItems.any { it.ingredientId == ingredientId }) {
+            uiState = uiState.copy(infoMessage = "Цей інгредієнт уже відстежується")
+            return
+        }
+
+        viewModelScope.launch {
+            uiState = uiState.copy(isPantryLoading = true, errorMessage = null, infoMessage = null)
+            runCatching {
+                appContainer.smartScaleRepository.updateScale(
+                    token = token,
+                    smartScaleId = scaleId,
+                    name = currentDetails.name,
+                    stockItems = currentDetails.stockItems,
+                    extraIngredientIds = listOf(ingredientId),
+                )
+                val updatedSummary = appContainer.smartScaleRepository.getScales(token)
+                val updatedDetails = appContainer.smartScaleRepository.getScaleDetails(token, scaleId)
+                uiState = uiState.copy(
+                    isPantryLoading = false,
+                    smartScales = updatedSummary,
+                    smartScaleDetailsById = uiState.smartScaleDetailsById + (scaleId to updatedDetails),
+                    infoMessage = "Інгредієнт додано до IoT-відстеження",
+                )
+            }.getOrElse { throwable ->
+                uiState = uiState.copy(
+                    isPantryLoading = false,
+                    errorMessage = throwable.message ?: "Не вдалося додати інгредієнт до Smart Scale",
+                )
+            }
+        }
+    }
+
+    fun removeIngredientFromSelectedScale(stockItemId: Int) {
+        val token = uiState.currentSession?.token ?: return
+        val scaleId = uiState.selectedSmartScaleId ?: return
+        val currentDetails = uiState.smartScaleDetailsById[scaleId] ?: return
+
+        viewModelScope.launch {
+            uiState = uiState.copy(isPantryLoading = true, errorMessage = null, infoMessage = null)
+            runCatching {
+                appContainer.smartScaleRepository.updateScale(
+                    token = token,
+                    smartScaleId = scaleId,
+                    name = currentDetails.name,
+                    stockItems = currentDetails.stockItems.filterNot { it.stockItemId == stockItemId },
+                )
+                val updatedSummary = appContainer.smartScaleRepository.getScales(token)
+                val updatedDetails = appContainer.smartScaleRepository.getScaleDetails(token, scaleId)
+                uiState = uiState.copy(
+                    isPantryLoading = false,
+                    smartScales = updatedSummary,
+                    smartScaleDetailsById = uiState.smartScaleDetailsById + (scaleId to updatedDetails),
+                    infoMessage = "Інгредієнт прибрано з IoT-відстеження",
+                )
+            }.getOrElse { throwable ->
+                uiState = uiState.copy(
+                    isPantryLoading = false,
+                    errorMessage = throwable.message ?: "Не вдалося оновити список відстеження",
+                )
+            }
+        }
+    }
+
+    fun loadAdminDashboard() {
+        val token = uiState.currentSession?.token ?: return
+        if (uiState.currentSession?.role != "Admin") return
+
+        viewModelScope.launch {
+            uiState = uiState.copy(isAdminDataLoading = true, errorMessage = null)
+            runCatching {
+                val ingredients = appContainer.adminRepository.getIngredients()
+                val users = appContainer.adminRepository.getUsers(token)
+                val logs = appContainer.adminRepository.getLogs(token)
+                val tags = appContainer.tagRepository.getTags()
+                val recipes = appContainer.recipeRepository.getAllRecipes()
+                val recipeTagsByRecipeId = loadRecipeTags(recipes, uiState.recipeTagsByRecipeId)
+
+                uiState = uiState.copy(
+                    isAdminDataLoading = false,
+                    adminIngredients = ingredients,
+                    adminUsers = users,
+                    adminLogs = logs,
+                    tags = tags,
+                    recipes = recipes,
+                    searchResults = recipes,
+                    recipeTagsByRecipeId = recipeTagsByRecipeId,
+                )
+            }.getOrElse { throwable ->
+                uiState = uiState.copy(
+                    isAdminDataLoading = false,
+                    errorMessage = throwable.message ?: "Не вдалося завантажити адмін-дані",
+                )
+            }
+        }
+    }
+
+    fun createAdminTag(name: String) {
+        val token = uiState.currentSession?.token ?: return
+        viewModelScope.launch {
+            uiState = uiState.copy(isAdminDataLoading = true, errorMessage = null, infoMessage = null)
+            runCatching {
+                appContainer.adminRepository.createTag(token, name)
+                val tags = appContainer.tagRepository.getTags()
+                val logs = appContainer.adminRepository.getLogs(token)
+                uiState = uiState.copy(
+                    isAdminDataLoading = false,
+                    tags = tags,
+                    adminLogs = logs,
+                    infoMessage = "Тег створено",
+                )
+            }.getOrElse { throwable ->
+                uiState = uiState.copy(
+                    isAdminDataLoading = false,
+                    errorMessage = throwable.message ?: "Не вдалося створити тег",
+                )
+            }
+        }
+    }
+
+    fun deleteAdminTag(tagId: Int) {
+        val token = uiState.currentSession?.token ?: return
+        viewModelScope.launch {
+            uiState = uiState.copy(isAdminDataLoading = true, errorMessage = null, infoMessage = null)
+            runCatching {
+                appContainer.adminRepository.deleteTag(token, tagId)
+                val tags = appContainer.tagRepository.getTags()
+                val logs = appContainer.adminRepository.getLogs(token)
+                uiState = uiState.copy(
+                    isAdminDataLoading = false,
+                    tags = tags,
+                    adminLogs = logs,
+                    infoMessage = "Тег видалено",
+                )
+            }.getOrElse { throwable ->
+                uiState = uiState.copy(
+                    isAdminDataLoading = false,
+                    errorMessage = throwable.message ?: "Не вдалося видалити тег",
+                )
+            }
+        }
+    }
+
+    fun createAdminIngredient(name: String, description: String) {
+        val token = uiState.currentSession?.token ?: return
+        viewModelScope.launch {
+            uiState = uiState.copy(isAdminDataLoading = true, errorMessage = null, infoMessage = null)
+            runCatching {
+                val ingredient = appContainer.adminRepository.createIngredient(token, name, description)
+                val logs = appContainer.adminRepository.getLogs(token)
+                uiState = uiState.copy(
+                    isAdminDataLoading = false,
+                    adminIngredients = uiState.adminIngredients + ingredient,
+                    adminLogs = logs,
+                    infoMessage = "Інгредієнт створено",
+                )
+            }.getOrElse { throwable ->
+                uiState = uiState.copy(
+                    isAdminDataLoading = false,
+                    errorMessage = throwable.message ?: "Не вдалося створити інгредієнт",
+                )
+            }
+        }
+    }
+
+    fun deleteAdminIngredient(ingredientId: Int) {
+        val token = uiState.currentSession?.token ?: return
+        viewModelScope.launch {
+            uiState = uiState.copy(isAdminDataLoading = true, errorMessage = null, infoMessage = null)
+            runCatching {
+                appContainer.adminRepository.deleteIngredient(token, ingredientId)
+                val ingredients = appContainer.adminRepository.getIngredients()
+                val logs = appContainer.adminRepository.getLogs(token)
+                uiState = uiState.copy(
+                    isAdminDataLoading = false,
+                    adminIngredients = ingredients,
+                    adminLogs = logs,
+                    infoMessage = "Інгредієнт видалено",
+                )
+            }.getOrElse { throwable ->
+                uiState = uiState.copy(
+                    isAdminDataLoading = false,
+                    errorMessage = throwable.message ?: "Не вдалося видалити інгредієнт",
+                )
+            }
+        }
+    }
+
+    fun deleteAdminRecipe(recipeId: Int) {
+        val token = uiState.currentSession?.token ?: return
+        viewModelScope.launch {
+            uiState = uiState.copy(isAdminDataLoading = true, errorMessage = null, infoMessage = null)
+            runCatching {
+                appContainer.adminRepository.deleteRecipe(token, recipeId)
+                val recipes = appContainer.recipeRepository.getAllRecipes()
+                val randomRecipe = runCatching { appContainer.recipeRepository.getRandomRecipe() }.getOrNull()
+                val logs = appContainer.adminRepository.getLogs(token)
+                val recipeTagsByRecipeId = loadRecipeTags(recipes)
+                uiState = uiState.copy(
+                    isAdminDataLoading = false,
+                    recipes = recipes,
+                    searchResults = recipes,
+                    randomRecipe = randomRecipe,
+                    adminLogs = logs,
+                    recipeTagsByRecipeId = recipeTagsByRecipeId,
+                    infoMessage = "Рецепт видалено",
+                )
+            }.getOrElse { throwable ->
+                uiState = uiState.copy(
+                    isAdminDataLoading = false,
+                    errorMessage = throwable.message ?: "Не вдалося видалити рецепт",
+                )
+            }
         }
     }
 

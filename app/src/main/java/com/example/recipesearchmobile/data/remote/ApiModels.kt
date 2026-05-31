@@ -1,14 +1,22 @@
 package com.example.recipesearchmobile.data.remote
 
 import com.example.recipesearchmobile.data.model.Difficulty
+import com.example.recipesearchmobile.data.model.Ingredient
 import com.example.recipesearchmobile.data.model.PreferenceType
+import com.example.recipesearchmobile.data.model.AdminActivityLogEntry
+import com.example.recipesearchmobile.data.model.AdminUser
 import com.example.recipesearchmobile.data.model.Recipe
 import com.example.recipesearchmobile.data.model.RecipeIngredient
 import com.example.recipesearchmobile.data.model.RecipeTag
 import com.example.recipesearchmobile.data.model.Review
+import com.example.recipesearchmobile.data.model.SmartScaleDetails
+import com.example.recipesearchmobile.data.model.SmartScaleSummary
+import com.example.recipesearchmobile.data.model.StockItem
 import com.example.recipesearchmobile.data.model.Tag
 import com.example.recipesearchmobile.data.model.UserPreference
 import com.google.gson.annotations.SerializedName
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
 
 private fun difficultyFromApi(value: Int?): Difficulty = when (value) {
     0 -> Difficulty.Easy
@@ -25,6 +33,18 @@ private fun preferenceTypeFromApi(value: Int?): PreferenceType = when (value) {
 private fun preferenceTypeToApi(value: PreferenceType): Int = when (value) {
     PreferenceType.Like -> 0
     PreferenceType.Dislike -> 1
+}
+
+private fun userRoleFromApi(value: Int?): String = when (value) {
+    1 -> "Admin"
+    else -> "User"
+}
+
+private fun formatTimestampToMinutes(value: String): String {
+    if (value.isBlank()) return value
+    return runCatching {
+        OffsetDateTime.parse(value).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+    }.getOrDefault(value.replace('T', ' ').take(16))
 }
 
 data class TokenResponse(
@@ -53,6 +73,21 @@ data class CreatePreferenceRequest(
     @SerializedName("tagId") val tagId: Int,
     @SerializedName("preferenceType") val preferenceType: Int,
     @SerializedName("markerColor") val markerColor: String,
+)
+
+data class CreateIngredientRequest(
+    @SerializedName("name") val name: String,
+    @SerializedName("description") val description: String,
+)
+
+data class UpdateSmartScaleRequest(
+    @SerializedName("name") val name: String,
+    @SerializedName("stockItems") val stockItems: List<StockItemUpdateRequest>,
+)
+
+data class StockItemUpdateRequest(
+    @SerializedName("stockItemId") val stockItemId: Int? = null,
+    @SerializedName("ingredientId") val ingredientId: Int,
 )
 
 data class RecipeResponse(
@@ -128,6 +163,68 @@ data class TagResponse(
     fun toModel(): Tag = Tag(tagId = tagId, name = name)
 }
 
+data class IngredientResponse(
+    @SerializedName("ingredientId") val ingredientId: Int? = null,
+    @SerializedName("name") val name: String = "",
+    @SerializedName("description") val description: String = "",
+) {
+    fun toModel(): Ingredient = Ingredient(
+        ingredientId = ingredientId,
+        name = name,
+        description = description,
+    )
+}
+
+data class SmartScaleSummaryResponse(
+    @SerializedName("smartScaleId") val smartScaleId: Int = 0,
+    @SerializedName("name") val name: String = "",
+    @SerializedName("status") val status: String = "",
+    @SerializedName("lastSync") val lastSync: String = "",
+    @SerializedName("trackedIngredientsCount") val trackedIngredientsCount: Int = 0,
+) {
+    fun toModel(): SmartScaleSummary = SmartScaleSummary(
+        smartScaleId = smartScaleId,
+        name = name,
+        status = status,
+        lastSync = formatTimestampToMinutes(lastSync),
+        trackedIngredientsCount = trackedIngredientsCount,
+    )
+}
+
+data class StockItemResponse(
+    @SerializedName("stockItemId") val stockItemId: Int = 0,
+    @SerializedName("ingredientId") val ingredientId: Int = 0,
+    @SerializedName("ingredientName") val ingredientName: String = "",
+    @SerializedName("currentWeight") val currentWeight: Float = 0f,
+    @SerializedName("unit") val unit: String = "g",
+    @SerializedName("lastMeasured") val lastMeasured: String = "",
+) {
+    fun toModel(): StockItem = StockItem(
+        stockItemId = stockItemId,
+        ingredientId = ingredientId,
+        ingredientName = ingredientName,
+        currentWeight = currentWeight,
+        unit = unit,
+        lastMeasured = formatTimestampToMinutes(lastMeasured),
+    )
+}
+
+data class SmartScaleDetailsResponse(
+    @SerializedName("smartScaleId") val smartScaleId: Int = 0,
+    @SerializedName("name") val name: String = "",
+    @SerializedName("status") val status: String = "",
+    @SerializedName("lastSync") val lastSync: String = "",
+    @SerializedName("stockItems") val stockItems: List<StockItemResponse> = emptyList(),
+) {
+    fun toModel(): SmartScaleDetails = SmartScaleDetails(
+        smartScaleId = smartScaleId,
+        name = name,
+        status = status,
+        lastSync = formatTimestampToMinutes(lastSync),
+        stockItems = stockItems.map { it.toModel() },
+    )
+}
+
 data class ReviewResponse(
     @SerializedName("reviewId") val reviewId: Int = 0,
     @SerializedName("recipeId") val recipeId: Int = 0,
@@ -146,7 +243,7 @@ data class ReviewResponse(
         userName = userName,
         rating = rating,
         comment = comment,
-        createdAt = createdAt,
+        createdAt = formatTimestampToMinutes(createdAt),
     )
 }
 
@@ -165,5 +262,33 @@ data class UserPreferenceResponse(
         tagName = tagName,
         preferenceType = preferenceTypeFromApi(preferenceType),
         markerColor = markerColor,
+    )
+}
+
+data class AdminUserResponse(
+    @SerializedName("username") val username: String = "",
+    @SerializedName("email") val email: String = "",
+    @SerializedName("role") val role: Int? = 0,
+) {
+    fun toModel(): AdminUser = AdminUser(
+        username = username,
+        email = email,
+        role = userRoleFromApi(role),
+    )
+}
+
+data class AdminActivityLogResponse(
+    @SerializedName("adminActivityLogId") val adminActivityLogId: Int = 0,
+    @SerializedName("userId") val userId: Int = 0,
+    @SerializedName("actionType") val actionType: String = "",
+    @SerializedName("details") val details: String = "",
+    @SerializedName("timestamp") val timestamp: String = "",
+) {
+    fun toModel(): AdminActivityLogEntry = AdminActivityLogEntry(
+        adminActivityLogId = adminActivityLogId,
+        userId = userId,
+        actionType = actionType,
+        details = details,
+        timestamp = formatTimestampToMinutes(timestamp),
     )
 }
