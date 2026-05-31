@@ -13,10 +13,10 @@ enum class TopLevelDestination(
     val label: String,
     val icon: ImageVector,
 ) {
-    Home("home", "Discover", Icons.Outlined.Home),
-    Search("search", "Search", Icons.AutoMirrored.Outlined.ManageSearch),
+    Home("home", "Home", Icons.Outlined.Home),
+    Search("search", "Browse", Icons.AutoMirrored.Outlined.ManageSearch),
     Pantry("pantry", "Pantry", Icons.Outlined.AutoAwesome),
-    Profile("profile", "Profile", Icons.Outlined.Person),
+    Profile("profile", "Account", Icons.Outlined.Person),
     Admin("admin", "Admin", Icons.Outlined.AdminPanelSettings),
 }
 

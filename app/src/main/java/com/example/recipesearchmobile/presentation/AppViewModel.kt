@@ -6,12 +6,12 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.recipesearchmobile.data.AppContainer
+import com.example.recipesearchmobile.data.model.AdminActivityLogEntry
+import com.example.recipesearchmobile.data.model.AdminUser
 import com.example.recipesearchmobile.data.model.Difficulty
 import com.example.recipesearchmobile.data.model.Ingredient
 import com.example.recipesearchmobile.data.model.JwtSession
 import com.example.recipesearchmobile.data.model.PreferenceType
-import com.example.recipesearchmobile.data.model.AdminActivityLogEntry
-import com.example.recipesearchmobile.data.model.AdminUser
 import com.example.recipesearchmobile.data.model.Recipe
 import com.example.recipesearchmobile.data.model.RecipeDetailsBundle
 import com.example.recipesearchmobile.data.model.RecipeTag
@@ -19,6 +19,7 @@ import com.example.recipesearchmobile.data.model.SmartScaleDetails
 import com.example.recipesearchmobile.data.model.SmartScaleSummary
 import com.example.recipesearchmobile.data.model.Tag
 import com.example.recipesearchmobile.data.model.UserPreference
+import kotlin.random.Random
 import kotlinx.coroutines.launch
 
 data class RecipeSearchUiState(
@@ -67,7 +68,7 @@ class AppViewModel(
                 val session = appContainer.authRepository.restoreSession()
                 val recipes = appContainer.recipeRepository.getAllRecipes()
                 val tags = appContainer.tagRepository.getTags()
-                val randomRecipe = runCatching { appContainer.recipeRepository.getRandomRecipe() }.getOrNull()
+                val randomRecipe = runCatching { nextRandomRecipe(previousRecipeId = null) }.getOrNull()
                 val preferences = session?.token?.let { appContainer.preferenceRepository.getPreferences(it) }.orEmpty()
                 val recipeTagsByRecipeId = loadRecipeTags(recipes)
                 val adminIngredients = if (session?.role == "Admin") {
@@ -123,7 +124,7 @@ class AppViewModel(
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isBootstrapping = false,
-                    errorMessage = throwable.message ?: "Не вдалося завантажити дані",
+                    errorMessage = throwable.message ?: "Couldn't load the app data",
                 )
             }
         }
@@ -134,7 +135,7 @@ class AppViewModel(
             uiState = uiState.copy(isRefreshing = true, errorMessage = null)
             runCatching {
                 val recipes = appContainer.recipeRepository.getAllRecipes()
-                val randomRecipe = runCatching { appContainer.recipeRepository.getRandomRecipe() }.getOrNull()
+                val randomRecipe = runCatching { nextRandomRecipe(previousRecipeId = uiState.randomRecipe?.recipeId) }.getOrNull()
                 val recipeTagsByRecipeId = loadRecipeTags(recipes)
                 uiState = uiState.copy(
                     isRefreshing = false,
@@ -146,7 +147,7 @@ class AppViewModel(
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isRefreshing = false,
-                    errorMessage = throwable.message ?: "Не вдалося оновити список рецептів",
+                    errorMessage = throwable.message ?: "Couldn't refresh the recipe list",
                 )
             }
         }
@@ -156,7 +157,7 @@ class AppViewModel(
         viewModelScope.launch {
             uiState = uiState.copy(isRefreshing = true, errorMessage = null, infoMessage = null)
             runCatching {
-                val randomRecipe = appContainer.recipeRepository.getRandomRecipe()
+                val randomRecipe = nextRandomRecipe(previousRecipeId = uiState.randomRecipe?.recipeId)
                 val recipeTagsByRecipeId = randomRecipe.recipeId
                     ?.let { recipeId ->
                         uiState.recipeTagsByRecipeId + (
@@ -171,19 +172,19 @@ class AppViewModel(
                     isRefreshing = false,
                     randomRecipe = randomRecipe,
                     recipeTagsByRecipeId = recipeTagsByRecipeId,
-                    infoMessage = "Випадковий рецепт оновлено",
+                    infoMessage = "Recipe refreshed",
                 )
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isRefreshing = false,
-                    errorMessage = throwable.message ?: "Не вдалося отримати випадковий рецепт",
+                    errorMessage = throwable.message ?: "Couldn't load a new recipe",
                 )
             }
         }
     }
 
     fun refreshRandomRecipeFromShake() {
-        uiState = uiState.copy(infoMessage = "Струс зафіксовано, шукаю новий рецепт")
+        uiState = uiState.copy(infoMessage = "Shake detected. Finding another recipe.")
         refreshRandomRecipe()
     }
 
@@ -221,7 +222,7 @@ class AppViewModel(
                 null -> uiState.recipes
                 else -> runCatching { appContainer.recipeRepository.getRecipesByTag(nextTagId) }
                     .getOrElse {
-                        uiState = uiState.copy(errorMessage = it.message ?: "Не вдалося фільтрувати за тегом")
+                        uiState = uiState.copy(errorMessage = it.message ?: "Couldn't filter by tag")
                         emptyList()
                     }
             }
@@ -249,7 +250,7 @@ class AppViewModel(
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isRecipeDetailsLoading = false,
-                    errorMessage = throwable.message ?: "Не вдалося завантажити рецепт",
+                    errorMessage = throwable.message ?: "Couldn't load the recipe",
                 )
             }
         }
@@ -299,12 +300,12 @@ class AppViewModel(
                     smartScales = smartScales,
                     selectedSmartScaleId = initialSelectedScaleId,
                     smartScaleDetailsById = smartScaleDetailsById,
-                    infoMessage = "Вхід виконано успішно",
+                    infoMessage = "Signed in successfully",
                 )
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isRefreshing = false,
-                    errorMessage = throwable.message ?: "Не вдалося увійти",
+                    errorMessage = throwable.message ?: "Couldn't sign in",
                 )
             }
         }
@@ -320,12 +321,12 @@ class AppViewModel(
                     isRefreshing = false,
                     currentSession = session,
                     preferences = preferences,
-                    infoMessage = "Реєстрація завершена успішно",
+                    infoMessage = "Account created successfully",
                 )
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isRefreshing = false,
-                    errorMessage = throwable.message ?: "Не вдалося зареєструватися",
+                    errorMessage = throwable.message ?: "Couldn't create the account",
                 )
             }
         }
@@ -343,7 +344,7 @@ class AppViewModel(
                 smartScales = emptyList(),
                 smartScaleDetailsById = emptyMap(),
                 selectedSmartScaleId = null,
-                infoMessage = "Сесію очищено",
+                infoMessage = "Signed out",
             )
         }
     }
@@ -383,7 +384,7 @@ class AppViewModel(
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isPantryLoading = false,
-                    errorMessage = throwable.message ?: "Не вдалося завантажити IoT-дані",
+                    errorMessage = throwable.message ?: "Couldn't load pantry data",
                 )
             }
         }
@@ -403,7 +404,7 @@ class AppViewModel(
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isPantryLoading = false,
-                    errorMessage = throwable.message ?: "Не вдалося відкрити Smart Scale",
+                    errorMessage = throwable.message ?: "Couldn't open the smart scale",
                 )
             }
         }
@@ -427,12 +428,12 @@ class AppViewModel(
                     smartScales = smartScales,
                     selectedSmartScaleId = selectedScaleId,
                     smartScaleDetailsById = smartScaleDetailsById,
-                    infoMessage = "Smart Scale створено",
+                    infoMessage = "Smart scale created",
                 )
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isPantryLoading = false,
-                    errorMessage = throwable.message ?: "Не вдалося створити Smart Scale",
+                    errorMessage = throwable.message ?: "Couldn't create the smart scale",
                 )
             }
         }
@@ -462,12 +463,12 @@ class AppViewModel(
                     smartScales = smartScales,
                     selectedSmartScaleId = selectedScaleId,
                     smartScaleDetailsById = smartScaleDetailsById,
-                    infoMessage = "Smart Scale видалено",
+                    infoMessage = "Smart scale deleted",
                 )
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isPantryLoading = false,
-                    errorMessage = throwable.message ?: "Не вдалося видалити Smart Scale",
+                    errorMessage = throwable.message ?: "Couldn't delete the smart scale",
                 )
             }
         }
@@ -479,7 +480,7 @@ class AppViewModel(
         val currentDetails = uiState.smartScaleDetailsById[scaleId] ?: return
 
         if (currentDetails.stockItems.any { it.ingredientId == ingredientId }) {
-            uiState = uiState.copy(infoMessage = "Цей інгредієнт уже відстежується")
+            uiState = uiState.copy(infoMessage = "This ingredient is already being tracked")
             return
         }
 
@@ -499,12 +500,12 @@ class AppViewModel(
                     isPantryLoading = false,
                     smartScales = updatedSummary,
                     smartScaleDetailsById = uiState.smartScaleDetailsById + (scaleId to updatedDetails),
-                    infoMessage = "Інгредієнт додано до IoT-відстеження",
+                    infoMessage = "Ingredient added to smart scale tracking",
                 )
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isPantryLoading = false,
-                    errorMessage = throwable.message ?: "Не вдалося додати інгредієнт до Smart Scale",
+                    errorMessage = throwable.message ?: "Couldn't add the ingredient to the smart scale",
                 )
             }
         }
@@ -530,12 +531,12 @@ class AppViewModel(
                     isPantryLoading = false,
                     smartScales = updatedSummary,
                     smartScaleDetailsById = uiState.smartScaleDetailsById + (scaleId to updatedDetails),
-                    infoMessage = "Інгредієнт прибрано з IoT-відстеження",
+                    infoMessage = "Ingredient removed from smart scale tracking",
                 )
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isPantryLoading = false,
-                    errorMessage = throwable.message ?: "Не вдалося оновити список відстеження",
+                    errorMessage = throwable.message ?: "Couldn't update the tracking list",
                 )
             }
         }
@@ -568,7 +569,7 @@ class AppViewModel(
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isAdminDataLoading = false,
-                    errorMessage = throwable.message ?: "Не вдалося завантажити адмін-дані",
+                    errorMessage = throwable.message ?: "Couldn't load admin data",
                 )
             }
         }
@@ -586,12 +587,12 @@ class AppViewModel(
                     isAdminDataLoading = false,
                     tags = tags,
                     adminLogs = logs,
-                    infoMessage = "Тег створено",
+                    infoMessage = "Tag created",
                 )
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isAdminDataLoading = false,
-                    errorMessage = throwable.message ?: "Не вдалося створити тег",
+                    errorMessage = throwable.message ?: "Couldn't create the tag",
                 )
             }
         }
@@ -609,12 +610,12 @@ class AppViewModel(
                     isAdminDataLoading = false,
                     tags = tags,
                     adminLogs = logs,
-                    infoMessage = "Тег видалено",
+                    infoMessage = "Tag deleted",
                 )
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isAdminDataLoading = false,
-                    errorMessage = throwable.message ?: "Не вдалося видалити тег",
+                    errorMessage = throwable.message ?: "Couldn't delete the tag",
                 )
             }
         }
@@ -631,12 +632,12 @@ class AppViewModel(
                     isAdminDataLoading = false,
                     adminIngredients = uiState.adminIngredients + ingredient,
                     adminLogs = logs,
-                    infoMessage = "Інгредієнт створено",
+                    infoMessage = "Ingredient created",
                 )
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isAdminDataLoading = false,
-                    errorMessage = throwable.message ?: "Не вдалося створити інгредієнт",
+                    errorMessage = throwable.message ?: "Couldn't create the ingredient",
                 )
             }
         }
@@ -654,12 +655,12 @@ class AppViewModel(
                     isAdminDataLoading = false,
                     adminIngredients = ingredients,
                     adminLogs = logs,
-                    infoMessage = "Інгредієнт видалено",
+                    infoMessage = "Ingredient deleted",
                 )
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isAdminDataLoading = false,
-                    errorMessage = throwable.message ?: "Не вдалося видалити інгредієнт",
+                    errorMessage = throwable.message ?: "Couldn't delete the ingredient",
                 )
             }
         }
@@ -672,7 +673,7 @@ class AppViewModel(
             runCatching {
                 appContainer.adminRepository.deleteRecipe(token, recipeId)
                 val recipes = appContainer.recipeRepository.getAllRecipes()
-                val randomRecipe = runCatching { appContainer.recipeRepository.getRandomRecipe() }.getOrNull()
+                val randomRecipe = runCatching { nextRandomRecipe(previousRecipeId = uiState.randomRecipe?.recipeId) }.getOrNull()
                 val logs = appContainer.adminRepository.getLogs(token)
                 val recipeTagsByRecipeId = loadRecipeTags(recipes)
                 uiState = uiState.copy(
@@ -682,12 +683,12 @@ class AppViewModel(
                     randomRecipe = randomRecipe,
                     adminLogs = logs,
                     recipeTagsByRecipeId = recipeTagsByRecipeId,
-                    infoMessage = "Рецепт видалено",
+                    infoMessage = "Recipe deleted",
                 )
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isAdminDataLoading = false,
-                    errorMessage = throwable.message ?: "Не вдалося видалити рецепт",
+                    errorMessage = throwable.message ?: "Couldn't delete the recipe",
                 )
             }
         }
@@ -703,12 +704,12 @@ class AppViewModel(
                 uiState = uiState.copy(
                     isRefreshing = false,
                     preferences = preferences,
-                    infoMessage = "Уподобання збережено",
+                    infoMessage = "Preference saved",
                 )
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isRefreshing = false,
-                    errorMessage = throwable.message ?: "Не вдалося зберегти уподобання",
+                    errorMessage = throwable.message ?: "Couldn't save the preference",
                 )
             }
         }
@@ -724,12 +725,12 @@ class AppViewModel(
                 uiState = uiState.copy(
                     isRefreshing = false,
                     preferences = preferences,
-                    infoMessage = "Уподобання видалено",
+                    infoMessage = "Preference deleted",
                 )
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isRefreshing = false,
-                    errorMessage = throwable.message ?: "Не вдалося видалити уподобання",
+                    errorMessage = throwable.message ?: "Couldn't delete the preference",
                 )
             }
         }
@@ -752,12 +753,12 @@ class AppViewModel(
                 uiState = uiState.copy(
                     isRefreshing = false,
                     recipeDetails = uiState.recipeDetails + (recipeId to refreshed),
-                    infoMessage = "Відгук опубліковано",
+                    infoMessage = "Review posted",
                 )
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
                     isRefreshing = false,
-                    errorMessage = throwable.message ?: "Не вдалося додати відгук",
+                    errorMessage = throwable.message ?: "Couldn't post the review",
                 )
             }
         }
@@ -797,5 +798,18 @@ class AppViewModel(
                 result[recipeId] = tags
             }
         return result
+    }
+
+    private suspend fun nextRandomRecipe(previousRecipeId: Int?): Recipe {
+        val apiRecipe = appContainer.recipeRepository.getRandomRecipe()
+        val candidates = uiState.recipes.filter { it.recipeId != null && it.recipeId != previousRecipeId }
+
+        return if (apiRecipe.recipeId != null && apiRecipe.recipeId != previousRecipeId) {
+            apiRecipe
+        } else if (candidates.isNotEmpty()) {
+            candidates[Random.nextInt(candidates.size)]
+        } else {
+            apiRecipe
+        }
     }
 }

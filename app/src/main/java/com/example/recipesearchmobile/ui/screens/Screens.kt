@@ -1,4 +1,4 @@
-package com.example.recipesearchmobile.ui.screens
+﻿package com.example.recipesearchmobile.ui.screens
 
 import android.app.Activity
 import android.view.WindowManager
@@ -133,8 +133,8 @@ fun HomeScreen(
                     }
                     item {
                         SectionHeader(
-                            title = "Що вже є в базі",
-                            subtitle = "Швидкий вхід у каталог рецептів з бекенду",
+                            title = "Ingredients",
+                            subtitle = "Everything you need for this recipe.",
                         )
                     }
                     items(uiState.recipes, key = { it.recipeId ?: it.title.hashCode() }) { recipe ->
@@ -177,7 +177,7 @@ fun SearchScreen(
     ) {
         item {
             Text(
-                text = "Пошук та фільтрація",
+                text = "Search and filters",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -187,14 +187,14 @@ fun SearchScreen(
                 value = uiState.searchQuery,
                 onValueChange = onQueryChange,
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Ключове слово") },
-                placeholder = { Text("Наприклад: pasta, soup, chicken") },
+                label = { Text("Keyword") },
+                placeholder = { Text("For example: pasta, soup, chicken") },
                 singleLine = true,
             )
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(text = "Складність", style = MaterialTheme.typography.titleMedium)
+                Text(text = "Difficulty", style = MaterialTheme.typography.titleMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Difficulty.entries.forEach { difficulty ->
                         FilterChip(
@@ -208,7 +208,7 @@ fun SearchScreen(
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(text = "Теги", style = MaterialTheme.typography.titleMedium)
+                Text(text = "Tags", style = MaterialTheme.typography.titleMedium)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -225,15 +225,15 @@ fun SearchScreen(
         }
         item {
             SectionHeader(
-                title = "Знайдені рецепти",
-                subtitle = "Результат змінюється з урахуванням пошуку, тегів і складності",
+                title = "Users",
+                subtitle = "Current account list with role information.",
             )
         }
         if (uiState.searchResults.isEmpty()) {
             item {
                 EmptyStateCard(
-                    title = "Нічого не знайдено",
-                    subtitle = "Спробуй інший запит або скинь один із фільтрів",
+                    title = "No recipes found",
+                    subtitle = "Try a different search or clear one of the filters.",
                 )
             }
         } else {
@@ -277,7 +277,7 @@ fun ProfileScreen(
     ) {
         item {
             Text(
-                text = "Профіль та персоналізація",
+                text = "Account and personalization",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -291,7 +291,7 @@ fun ProfileScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         Text(
-                            text = "Увійди, щоб зберігати свої вподобання і залишати відгуки",
+                            text = "Sign in to save your preferences and leave reviews.",
                             style = MaterialTheme.typography.titleMedium,
                         )
                         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -341,25 +341,40 @@ fun ProfileScreen(
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(if (mode == "login") "Увійти" else "Створити акаунт")
+                            Text(if (mode == "login") "Sign in" else "Create account")
                         }
                     }
                 }
             }
         } else {
             item {
+                if (false) {
                 ElevatedCard {
                     Column(
                         modifier = Modifier.padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text("Активна сесія", style = MaterialTheme.typography.titleLarge)
-                        Text("User ID: ${uiState.currentSession.userId ?: "невідомо"}")
-                        Text("Role: ${uiState.currentSession.role ?: "User"}")
+                        Text("Signed in", style = MaterialTheme.typography.titleLarge)
+                        Text(if (uiState.currentSession.role == "Admin") "Admin account" else "Your account is ready")
                         OutlinedButton(onClick = onLogout) {
                             Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Вийти")
+                            Text("Sign out")
+                        }
+                    }
+                }
+                }
+                ElevatedCard {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text("Signed in", style = MaterialTheme.typography.titleLarge)
+                        Text(if (uiState.currentSession.role == "Admin") "Admin account" else "Your account is ready")
+                        OutlinedButton(onClick = onLogout) {
+                            Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Sign out")
                         }
                     }
                 }
@@ -370,7 +385,7 @@ fun ProfileScreen(
                         modifier = Modifier.padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Text("Додати вподобання", style = MaterialTheme.typography.titleLarge)
+                        Text("Add a preference", style = MaterialTheme.typography.titleLarge)
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -415,22 +430,22 @@ fun ProfileScreen(
                             },
                             enabled = selectedTagId != 0,
                         ) {
-                            Text("Зберегти")
+                            Text("Save")
                         }
                     }
                 }
             }
             item {
                 SectionHeader(
-                    title = "Мої вподобання",
-                    subtitle = "Список з API `UserPreference` для поточного JWT",
-                )
+                            title = "Ingredients",
+                            subtitle = "Everything you need for this recipe.",
+                        )
             }
             if (uiState.preferences.isEmpty()) {
                 item {
                     EmptyStateCard(
-                        title = "Ще немає вподобань",
-                        subtitle = "Додай кілька тегів, щоб персоналізувати пошук рецептів",
+                        title = "No preferences yet",
+                        subtitle = "Add a few tags to personalize your recipe browsing.",
                     )
                 }
             } else {
@@ -484,12 +499,12 @@ fun PantryScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Відстеження інгредієнтів працює через Smart Scale: якщо IoT немає, живих вагових даних теж не буде.",
+                        text = "Track ingredients with a connected smart scale and check the latest stored weights.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
                 IconButton(onClick = onRefresh) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = "Refresh IoT pantry")
+                    Icon(Icons.Outlined.Refresh, contentDescription = "Refresh pantry")
                 }
             }
         }
@@ -501,14 +516,14 @@ fun PantryScreen(
         if (uiState.currentSession == null) {
             item {
                 EmptyStateCard(
-                    title = "Login required",
-                    subtitle = "Увійди в акаунт, щоб підключати Smart Scale і бачити tracked ingredients.",
+                    title = "Sign in to use IoT tracking",
+                    subtitle = "Connect a smart scale to see tracked ingredients and their latest weights.",
                 )
             }
             item {
                 SectionHeader(
                     title = "Available ingredients",
-                    subtitle = "Публічний довідник інгредієнтів, які можна буде під’єднати після авторизації.",
+                    subtitle = "These are the ingredients you can connect after signing in.",
                 )
             }
             items(uiState.pantryIngredients, key = { it.ingredientId ?: it.name }) { ingredient ->
@@ -531,7 +546,7 @@ fun PantryScreen(
                     modifier = Modifier.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text("Add Smart Scale", style = MaterialTheme.typography.titleLarge)
+                    Text("Add a smart scale", style = MaterialTheme.typography.titleLarge)
                     OutlinedTextField(
                         value = newScaleName,
                         onValueChange = { newScaleName = it },
@@ -547,7 +562,7 @@ fun PantryScreen(
                         },
                         enabled = newScaleName.isNotBlank(),
                     ) {
-                        Text("Create Smart Scale")
+                        Text("Create smart scale")
                     }
                 }
             }
@@ -556,15 +571,15 @@ fun PantryScreen(
         if (uiState.smartScales.isEmpty()) {
             item {
                 EmptyStateCard(
-                    title = "IoT ще не підключено",
-                    subtitle = "Без Smart Scale мобільний клієнт не може показувати live-вагу інгредієнтів. Створи scale, а далі прив’яжи до неї інгредієнти для відстеження.",
+                    title = "No smart scale connected yet",
+                    subtitle = "Create a scale first, then attach ingredients to start tracking live stock levels.",
                 )
             }
         } else {
             item {
                 SectionHeader(
-                    title = "My Smart Scales",
-                    subtitle = "Обери підключену вагу, щоб бачити статус IoT і склад запасів.",
+                    title = "My smart scales",
+                    subtitle = "Choose a connected scale to see its status and tracked stock.",
                 )
             }
             item {
@@ -593,12 +608,12 @@ fun PantryScreen(
                             Text("Last sync: ${scale.lastSync}")
                             if (!scale.status.equals("Online", ignoreCase = true)) {
                                 Text(
-                                    text = "IoT зараз неактивний, тому показуються останні збережені виміри.",
+                                    text = "This scale is currently offline, so you are seeing the latest saved measurements.",
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             } else {
                                 Text(
-                                    text = "IoT активний: вагові дані інгредієнтів можуть оновлюватися через report endpoint.",
+                                    text = "This scale is online, so ingredient weights can update from the connected device.",
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
@@ -611,14 +626,14 @@ fun PantryScreen(
                 item {
                     SectionHeader(
                         title = "Tracked ingredients",
-                        subtitle = "Саме ці інгредієнти прив’язані до IoT-ваги і мають вагові показники.",
+                        subtitle = "These ingredients are attached to the selected smart scale and already have weight readings.",
                     )
                 }
                 if (scale.stockItems.isEmpty()) {
                     item {
                         EmptyStateCard(
-                            title = "Ще нічого не відстежується",
-                            subtitle = "Додай хоча б один інгредієнт нижче, щоб Smart Scale почала вести stock.",
+                            title = "Nothing is being tracked yet",
+                            subtitle = "Add at least one ingredient below so the smart scale can start tracking stock.",
                         )
                     }
                 } else {
@@ -648,14 +663,14 @@ fun PantryScreen(
                 item {
                     SectionHeader(
                         title = "Add to tracking",
-                        subtitle = "Інгредієнти з каталогу, які ще не прив’язані до вибраної IoT-ваги.",
+                        subtitle = "These ingredients are available but not yet attached to the selected smart scale.",
                     )
                 }
                 if (availableIngredientsToTrack.isEmpty()) {
                     item {
                         EmptyStateCard(
-                            title = "Усі доступні інгредієнти вже підключені",
-                            subtitle = "Щоб розширити список, додай нові інгредієнти в admin-консолі.",
+                            title = "Everything available is already connected",
+                            subtitle = "Add more ingredients from the admin area if you want to expand the list.",
                         )
                     }
                 } else {
@@ -697,7 +712,7 @@ fun AdminScreen(
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EmptyStateCard(
                 title = "Admin access required",
-                subtitle = "Увійди під роллю Admin, щоб керувати контентом і дивитися журнал дій.",
+                subtitle = "Sign in with an admin account to manage content and review activity.",
             )
         }
         return
@@ -728,7 +743,7 @@ fun AdminScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Базове керування тегами, інгредієнтами, рецептами та журналом дій.",
+                        text = "Manage tags, ingredients, recipes, users, and activity logs.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -782,7 +797,7 @@ fun AdminScreen(
         item {
             SectionHeader(
                 title = "Tags",
-                subtitle = "Видаляй зайві теги або додай нові для фільтрації й preferences.",
+                subtitle = "Add or remove tags used for browsing and personalization.",
             )
         }
         items(uiState.tags, key = { it.tagId ?: it.name }) { tag ->
@@ -839,7 +854,7 @@ fun AdminScreen(
         item {
             SectionHeader(
                 title = "Ingredients",
-                subtitle = "Список інгредієнтів із backend API `Ingredient`.",
+                subtitle = "Manage the ingredient list used across recipes and tracking.",
             )
         }
         items(uiState.adminIngredients, key = { it.ingredientId ?: it.name }) { ingredient ->
@@ -866,7 +881,7 @@ fun AdminScreen(
         item {
             SectionHeader(
                 title = "Recipe moderation",
-                subtitle = "Швидке видалення рецептів із каталогу.",
+                subtitle = "Remove recipes from the catalog when needed.",
             )
         }
         items(uiState.recipes, key = { it.recipeId ?: it.title }) { recipe ->
@@ -893,7 +908,7 @@ fun AdminScreen(
         item {
             SectionHeader(
                 title = "Users",
-                subtitle = "Поточний список користувачів із ролями.",
+                subtitle = "Current account list with role information.",
             )
         }
         items(uiState.adminUsers, key = { it.email }) { user ->
@@ -911,7 +926,7 @@ fun AdminScreen(
         item {
             SectionHeader(
                 title = "Admin activity log",
-                subtitle = "Останні дії адміністраторів, які пише бекенд.",
+                subtitle = "Recent admin actions recorded by the backend.",
             )
         }
         items(uiState.adminLogs.take(20), key = { it.adminActivityLogId }) { log ->
@@ -923,7 +938,7 @@ fun AdminScreen(
                     Text(log.actionType, style = MaterialTheme.typography.titleMedium)
                     Text(log.details, style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        text = "User ${log.userId} • ${log.timestamp}",
+                        text = log.timestamp,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -942,6 +957,7 @@ fun RecipeDetailsScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onAddReview: (Int, Int, String) -> Unit,
+    onOpenPantry: () -> Unit,
 ) {
     val details = uiState.recipeDetails[recipeId]
     val context = LocalContext.current
@@ -952,10 +968,13 @@ fun RecipeDetailsScreen(
     }
     var rating by rememberSaveable { mutableIntStateOf(5) }
     var comment by rememberSaveable { mutableStateOf("") }
+    var keepScreenOn by rememberSaveable { mutableStateOf(false) }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(keepScreenOn) {
         val activity = context as? Activity
-        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (keepScreenOn) {
+            activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
         onDispose {
             activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
@@ -989,8 +1008,8 @@ fun RecipeDetailsScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text("Не вдалося завантажити рецепт")
-                        Button(onClick = onRetry) { Text("Спробувати ще раз") }
+                        Text("Couldn't load the recipe")
+                        Button(onClick = onRetry) { Text("Try again") }
                     }
                 }
             }
@@ -1033,8 +1052,8 @@ fun RecipeDetailsScreen(
                     }
                     item {
                         SectionHeader(
-                            title = "Інгредієнти",
-                            subtitle = "Вбудовані у `RecipeDto` з бекенду",
+                            title = "Ingredients",
+                            subtitle = "Everything you need for this recipe.",
                         )
                     }
                     items(details.recipe.ingredients, key = { it.recipeIngredientId ?: it.ingredientId }) { ingredient ->
@@ -1051,12 +1070,20 @@ fun RecipeDetailsScreen(
                         IoTRecipeMatchCard(
                             recipe = details.recipe,
                             trackedStockItems = trackedStockItems,
+                            onOpenPantry = onOpenPantry,
                         )
                     }
                     item {
                         SectionHeader(
                             title = "Cooking mode",
-                            subtitle = "Покроковий перегляд, таймер з тексту та активний екран",
+                            subtitle = "Follow the recipe step by step, start timers from the text, and keep the screen awake when you need it.",
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = keepScreenOn,
+                            onClick = { keepScreenOn = !keepScreenOn },
+                            label = { Text(if (keepScreenOn) "Screen stays awake" else "Keep screen awake") },
                         )
                     }
                     item {
@@ -1064,8 +1091,8 @@ fun RecipeDetailsScreen(
                     }
                     item {
                         SectionHeader(
-                            title = "Повний текст інструкцій",
-                            subtitle = "Оригінальний опис рецепта без скорочень",
+                            title = "Full instructions",
+                            subtitle = "Read the full recipe exactly as it was written.",
                         )
                     }
                     item {
@@ -1081,7 +1108,10 @@ fun RecipeDetailsScreen(
                         }
                     }
                     item {
-                        SectionHeader(title = "Відгуки", subtitle = "Створення доступне тільки після входу")
+                        SectionHeader(
+                            title = "Reviews",
+                            subtitle = "You can post a review after signing in.",
+                        )
                     }
                     if (uiState.currentSession != null) {
                         item {
@@ -1090,7 +1120,7 @@ fun RecipeDetailsScreen(
                                     modifier = Modifier.padding(20.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    Text("Додати відгук", style = MaterialTheme.typography.titleMedium)
+                                    Text("Add a review", style = MaterialTheme.typography.titleMedium)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         (1..5).forEach { star ->
                                             FilterChip(
@@ -1104,7 +1134,7 @@ fun RecipeDetailsScreen(
                                         value = comment,
                                         onValueChange = { comment = it },
                                         modifier = Modifier.fillMaxWidth(),
-                                        label = { Text("Коментар") },
+                                        label = { Text("Comment") },
                                     )
                                     Button(
                                         onClick = {
@@ -1114,7 +1144,7 @@ fun RecipeDetailsScreen(
                                             }
                                         },
                                     ) {
-                                        Text("Опублікувати")
+                                        Text("Post review")
                                     }
                                 }
                             }
@@ -1123,8 +1153,8 @@ fun RecipeDetailsScreen(
                     if (details.reviews.isEmpty()) {
                         item {
                             EmptyStateCard(
-                                title = "Поки без відгуків",
-                                subtitle = "Стань першим, хто оцінить цей рецепт",
+                                title = "No reviews yet",
+                                subtitle = "Be the first to rate and review this recipe.",
                             )
                         }
                     } else {
@@ -1178,12 +1208,12 @@ private fun HomeHeroCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Випадковий вибір",
+                        text = "Pick something new",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Анонімний сценарій з ТЗ вже готовий для мобільного клієнта",
+                        text = "Refresh for a different recipe or shake your phone on this screen.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -1204,8 +1234,8 @@ private fun HomeHeroCard(
                 )
             } else {
                 EmptyStateCard(
-                    title = "Поки немає випадкового рецепта",
-                    subtitle = "Онови картку, щойно бекенд стане доступним",
+                    title = "No random recipe yet",
+                    subtitle = "Refresh this card once the backend is available.",
                 )
             }
         }
@@ -1334,7 +1364,7 @@ private fun PreferenceMatchCard(
             Text("Preference matches", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             if (matches.isEmpty()) {
                 Text(
-                    "Жоден тег цього рецепта поки не перетинається з твоїми preferences.",
+                    "None of this recipe's tags match your saved preferences yet.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             } else {
@@ -1402,6 +1432,7 @@ private fun IoTAvailabilityBadge(
 private fun IoTRecipeMatchCard(
     recipe: Recipe,
     trackedStockItems: List<com.example.recipesearchmobile.data.model.StockItem>,
+    onOpenPantry: () -> Unit,
 ) {
     val matchedStock = remember(recipe, trackedStockItems) {
         trackedStockItems.filter { stockItem ->
@@ -1418,7 +1449,7 @@ private fun IoTRecipeMatchCard(
         ) {
             Text("IoT ingredient status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "Для цього рецепта вже відстежуються інгредієнти через Smart Scale.",
+                "Some ingredients for this recipe are already being tracked through your smart scale.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             matchedStock.forEach { stockItem ->
@@ -1430,6 +1461,9 @@ private fun IoTRecipeMatchCard(
                     Text(stockItem.ingredientName)
                     Text("${stockItem.currentWeight.toInt()} ${stockItem.unit}")
                 }
+            }
+            TextButton(onClick = onOpenPantry) {
+                Text("Open pantry tracking")
             }
         }
     }
@@ -1511,7 +1545,7 @@ private fun CookingModeCard(instructions: String) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Cooking mode", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(
-                        "Покроковий перегляд інструкцій з таймером для кроків, де розпізнано час.",
+                        "Follow each step in order and start a timer whenever the app detects a cooking time.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -1551,13 +1585,13 @@ private fun CookingModeCard(instructions: String) {
                 ) {
                     Icon(Icons.Outlined.ChevronLeft, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Назад")
+                    Text("Back")
                 }
                 OutlinedButton(
                     onClick = { currentStepIndex = (currentStepIndex + 1).coerceAtMost(steps.lastIndex) },
                     enabled = currentStepIndex < steps.lastIndex,
                 ) {
-                    Text("Далі")
+                    Text("Next")
                     Spacer(modifier = Modifier.width(6.dp))
                     Icon(Icons.Outlined.ChevronRight, contentDescription = null)
                 }
@@ -1593,22 +1627,22 @@ private fun TimerPanel(
                 Icon(Icons.Outlined.Timer, contentDescription = null)
                 Column {
                     Text(
-                        text = if (timerRemainingSeconds > 0) "Таймер працює" else "Таймер для кроку",
+                        text = if (timerRemainingSeconds > 0) "Timer running" else "Step timer",
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
                         text = if (timerRemainingSeconds > 0) {
                             formatTimer(timerRemainingSeconds)
                         } else {
-                            suggestedMinutes?.let { "Знайдено: $it хв" } ?: "Час у кроці не знайдено"
+                            suggestedMinutes?.let { "Detected: $it min" } ?: "No time detected in this step"
                         },
                     )
                 }
             }
             if (timerRemainingSeconds > 0) {
-                TextButton(onClick = onStop) { Text("Стоп") }
+                TextButton(onClick = onStop) { Text("Stop") }
             } else if (suggestedMinutes != null) {
-                Button(onClick = onStartSuggested) { Text("Запустити") }
+                Button(onClick = onStartSuggested) { Text("Start") }
             }
         }
     }
@@ -1726,7 +1760,7 @@ private fun PreferenceItem(
                 Text(preference.preferenceType.name)
             }
             TextButton(onClick = onDelete) {
-                Text("Видалити")
+                Text("Delete")
             }
         }
     }
@@ -1765,3 +1799,5 @@ private fun EmptyStateCard(title: String, subtitle: String) {
         }
     }
 }
+
+

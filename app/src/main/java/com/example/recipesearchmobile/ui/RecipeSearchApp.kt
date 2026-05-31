@@ -167,6 +167,12 @@ fun RecipeSearchApp(
                         onBack = { navController.popBackStack() },
                         onRetry = { viewModel.loadRecipeDetails(recipeId) },
                         onAddReview = viewModel::addReview,
+                        onOpenPantry = {
+                            navController.navigate(TopLevelDestination.Pantry.route) {
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
                     )
                 }
             }
@@ -195,6 +201,8 @@ private fun ShakeToRefreshRandomRecipe(
                     private var lastShakeTimestamp = 0L
                     private var smoothedAcceleration = SensorManager.GRAVITY_EARTH
                     private var currentAcceleration = SensorManager.GRAVITY_EARTH
+                    private var firstShakeCandidateTimestamp = 0L
+                    private var shakeCandidateCount = 0
 
                     override fun onSensorChanged(event: SensorEvent) {
                         val x = event.values.getOrNull(0) ?: return
@@ -207,9 +215,23 @@ private fun ShakeToRefreshRandomRecipe(
                         val shakeStrength = kotlin.math.abs(delta)
                         val now = System.currentTimeMillis()
 
-                        if (shakeStrength > 10f && now - lastShakeTimestamp > 1_500) {
-                            lastShakeTimestamp = now
-                            onShake()
+                        if (shakeStrength > 13f) {
+                            if (firstShakeCandidateTimestamp == 0L || now - firstShakeCandidateTimestamp > 750) {
+                                firstShakeCandidateTimestamp = now
+                                shakeCandidateCount = 1
+                                return
+                            }
+
+                            shakeCandidateCount += 1
+                            if (shakeCandidateCount >= 2 && now - lastShakeTimestamp > 4_000) {
+                                lastShakeTimestamp = now
+                                firstShakeCandidateTimestamp = 0L
+                                shakeCandidateCount = 0
+                                onShake()
+                            }
+                        } else if (firstShakeCandidateTimestamp != 0L && now - firstShakeCandidateTimestamp > 750) {
+                            firstShakeCandidateTimestamp = 0L
+                            shakeCandidateCount = 0
                         }
                     }
 
