@@ -9,6 +9,7 @@ import com.example.recipesearchmobile.data.model.JwtSession
 import com.example.recipesearchmobile.data.model.PreferenceType
 import com.example.recipesearchmobile.data.model.Recipe
 import com.example.recipesearchmobile.data.model.RecipeDetailsBundle
+import com.example.recipesearchmobile.data.model.RecipeTag
 import com.example.recipesearchmobile.data.model.Review
 import com.example.recipesearchmobile.data.model.Tag
 import com.example.recipesearchmobile.data.model.UserPreference
@@ -122,9 +123,12 @@ class RecipeRepository(
 
     suspend fun getRandomRecipe(): Recipe = recipeApi.getRandomRecipe().toModel()
 
+    suspend fun getRecipeTags(recipeId: Int): List<RecipeTag> =
+        recipeApi.getRecipeTags(recipeId).map { it.toModel() }
+
     suspend fun getRecipeDetails(recipeId: Int): RecipeDetailsBundle {
         val recipe = recipeApi.getRecipe(recipeId).toModel()
-        val tags = recipeApi.getRecipeTags(recipeId).map { it.toModel() }
+        val tags = getRecipeTags(recipeId)
         val reviews = reviewApi.getReviewsByRecipe(recipeId).map { it.toModel() }
         return RecipeDetailsBundle(recipe = recipe, tags = tags, reviews = reviews)
     }
@@ -157,7 +161,7 @@ class PreferenceRepository(
             authorization = bearer(token),
             body = CreatePreferenceRequest(
                 tagId = tagId,
-                preferenceType = preferenceType,
+                preferenceType = if (preferenceType == PreferenceType.Dislike) 1 else 0,
                 markerColor = markerColor,
             ),
         ).toModel()

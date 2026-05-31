@@ -11,6 +11,7 @@ import com.example.recipesearchmobile.data.model.JwtSession
 import com.example.recipesearchmobile.data.model.PreferenceType
 import com.example.recipesearchmobile.data.model.Recipe
 import com.example.recipesearchmobile.data.model.RecipeDetailsBundle
+import com.example.recipesearchmobile.data.model.RecipeTag
 import com.example.recipesearchmobile.data.model.Tag
 import com.example.recipesearchmobile.data.model.UserPreference
 import kotlinx.coroutines.launch
@@ -29,6 +30,7 @@ data class RecipeSearchUiState(
     val searchQuery: String = "",
     val currentSession: JwtSession? = null,
     val preferences: List<UserPreference> = emptyList(),
+    val recipeTagsByRecipeId: Map<Int, List<RecipeTag>> = emptyMap(),
     val recipeDetails: Map<Int, RecipeDetailsBundle> = emptyMap(),
     val errorMessage: String? = null,
     val infoMessage: String? = null,
@@ -53,6 +55,7 @@ class AppViewModel(
                 val tags = appContainer.tagRepository.getTags()
                 val randomRecipe = runCatching { appContainer.recipeRepository.getRandomRecipe() }.getOrNull()
                 val preferences = session?.token?.let { appContainer.preferenceRepository.getPreferences(it) }.orEmpty()
+                val recipeTagsByRecipeId = loadRecipeTags(recipes)
                 uiState = uiState.copy(
                     isBootstrapping = false,
                     recipes = recipes,
@@ -61,6 +64,7 @@ class AppViewModel(
                     randomRecipe = randomRecipe,
                     currentSession = session,
                     preferences = preferences,
+                    recipeTagsByRecipeId = recipeTagsByRecipeId,
                 )
             }.getOrElse { throwable ->
                 uiState = uiState.copy(
@@ -77,10 +81,12 @@ class AppViewModel(
             runCatching {
                 val recipes = appContainer.recipeRepository.getAllRecipes()
                 val randomRecipe = runCatching { appContainer.recipeRepository.getRandomRecipe() }.getOrNull()
+                val recipeTagsByRecipeId = loadRecipeTags(recipes)
                 uiState = uiState.copy(
                     isRefreshing = false,
                     recipes = recipes,
                     randomRecipe = randomRecipe,
+                    recipeTagsByRecipeId = recipeTagsByRecipeId,
                 )
                 recomputeSearchResults(baseRecipes = uiState.tagFilteredRecipes ?: recipes)
             }.getOrElse { throwable ->
@@ -105,6 +111,8 @@ class AppViewModel(
             } else {
                 uiState.tagFilteredRecipes ?: uiState.recipes
             }
+            val recipeTagsByRecipeId = loadRecipeTags(baseRecipes, uiState.recipeTagsByRecipeId)
+            uiState = uiState.copy(recipeTagsByRecipeId = recipeTagsByRecipeId)
             recomputeSearchResults(baseRecipes)
         }
     }
@@ -128,7 +136,11 @@ class AppViewModel(
                         emptyList()
                     }
             }
-            uiState = uiState.copy(tagFilteredRecipes = if (nextTagId == null) null else baseRecipes)
+            val recipeTagsByRecipeId = loadRecipeTags(baseRecipes, uiState.recipeTagsByRecipeId)
+            uiState = uiState.copy(
+                tagFilteredRecipes = if (nextTagId == null) null else baseRecipes,
+                recipeTagsByRecipeId = recipeTagsByRecipeId,
+            )
             recomputeSearchResults(baseRecipes)
         }
     }
@@ -142,6 +154,7 @@ class AppViewModel(
                 val details = appContainer.recipeRepository.getRecipeDetails(recipeId)
                 uiState = uiState.copy(
                     isRecipeDetailsLoading = false,
+                    recipeTagsByRecipeId = uiState.recipeTagsByRecipeId + (recipeId to details.tags),
                     recipeDetails = uiState.recipeDetails + (recipeId to details),
                 )
             }.getOrElse { throwable ->
@@ -296,5 +309,19 @@ class AppViewModel(
         }
 
         uiState = uiState.copy(searchResults = filtered)
+    }
+
+    private suspend fun loadRecipeTags(
+        recipes: List<Recipe>,
+        existing: Map<Int, List<RecipeTag>> = uiState.recipeTagsByRecipeId,
+    ): Map<Int, List<RecipeTag>> {
+        val result = existing.toMutableMap()
+        recipes.mapNotNull { it.recipeId }
+            .filterNot { result.containsKey(it) }
+            .forEach { recipeId ->
+                val tags = runCatching { appContainer.recipeRepository.getRecipeTags(recipeId) }.getOrDefault(emptyList())
+                result[recipeId] = tags
+            }
+        return result
     }
 }

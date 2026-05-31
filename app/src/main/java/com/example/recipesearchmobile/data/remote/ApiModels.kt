@@ -22,6 +22,11 @@ private fun preferenceTypeFromApi(value: Int?): PreferenceType = when (value) {
     else -> PreferenceType.Like
 }
 
+private fun preferenceTypeToApi(value: PreferenceType): Int = when (value) {
+    PreferenceType.Like -> 0
+    PreferenceType.Dislike -> 1
+}
+
 data class TokenResponse(
     @SerializedName("token") val token: String? = null,
     @SerializedName("errors") val errors: List<String>? = null,
@@ -46,7 +51,7 @@ data class CreateReviewRequest(
 
 data class CreatePreferenceRequest(
     @SerializedName("tagId") val tagId: Int,
-    @SerializedName("preferenceType") val preferenceType: PreferenceType,
+    @SerializedName("preferenceType") val preferenceType: Int,
     @SerializedName("markerColor") val markerColor: String,
 )
 

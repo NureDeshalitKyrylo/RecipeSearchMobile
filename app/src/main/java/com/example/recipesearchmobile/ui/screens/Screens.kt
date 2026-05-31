@@ -68,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -82,6 +83,7 @@ import com.example.recipesearchmobile.BuildConfig
 import com.example.recipesearchmobile.data.model.Difficulty
 import com.example.recipesearchmobile.data.model.PreferenceType
 import com.example.recipesearchmobile.data.model.Recipe
+import com.example.recipesearchmobile.data.model.RecipeTag
 import com.example.recipesearchmobile.data.model.UserPreference
 import com.example.recipesearchmobile.presentation.RecipeSearchUiState
 import kotlinx.coroutines.delay
@@ -128,7 +130,12 @@ fun HomeScreen(
                         )
                     }
                     items(uiState.recipes, key = { it.recipeId ?: it.title.hashCode() }) { recipe ->
-                        RecipeListItem(recipe = recipe, onRecipeClick = onRecipeClick)
+                        RecipeListItem(
+                            recipe = recipe,
+                            recipeTags = uiState.recipeTagsByRecipeId[recipe.recipeId].orEmpty(),
+                            preferences = uiState.preferences,
+                            onRecipeClick = onRecipeClick,
+                        )
                     }
                     item { Spacer(modifier = Modifier.height(24.dp)) }
                 }
@@ -217,7 +224,12 @@ fun SearchScreen(
             }
         } else {
             items(uiState.searchResults, key = { it.recipeId ?: it.title.hashCode() }) { recipe ->
-                RecipeListItem(recipe = recipe, onRecipeClick = onRecipeClick)
+                RecipeListItem(
+                    recipe = recipe,
+                    recipeTags = uiState.recipeTagsByRecipeId[recipe.recipeId].orEmpty(),
+                    preferences = uiState.preferences,
+                    onRecipeClick = onRecipeClick,
+                )
             }
         }
     }
@@ -486,6 +498,12 @@ fun RecipeDetailsScreen(
                         RecipeHeroCard(recipe = details.recipe)
                     }
                     item {
+                        PreferenceMatchCard(
+                            recipeTags = details.tags,
+                            preferences = uiState.preferences,
+                        )
+                    }
+                    item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(details.recipe.description, style = MaterialTheme.typography.bodyLarge)
                             FlowRow(
@@ -670,6 +688,8 @@ private fun HomeHeroCard(
 @Composable
 private fun RecipeHeroCard(
     recipe: Recipe,
+    recipeTags: List<RecipeTag> = emptyList(),
+    preferences: List<UserPreference> = emptyList(),
     onClick: (() -> Unit)? = null,
 ) {
     ElevatedCard(
@@ -703,6 +723,7 @@ private fun RecipeHeroCard(
                     AssistChip(onClick = {}, label = { Text("${recipe.cookingMinutes} min") })
                     AssistChip(onClick = {}, label = { Text("${"%.1f".format(recipe.averageRating)}/5") })
                 }
+                PreferenceMarkers(recipeTags = recipeTags, preferences = preferences)
                 Text(recipe.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(recipe.description, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
@@ -713,6 +734,8 @@ private fun RecipeHeroCard(
 @Composable
 private fun RecipeListItem(
     recipe: Recipe,
+    recipeTags: List<RecipeTag>,
+    preferences: List<UserPreference>,
     onRecipeClick: (Int) -> Unit,
 ) {
     val recipeId = recipe.recipeId ?: return
@@ -744,11 +767,112 @@ private fun RecipeListItem(
             ) {
                 Text(recipe.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(recipe.description, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                PreferenceMarkers(recipeTags = recipeTags, preferences = preferences, compact = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${recipe.cookingMinutes} min", color = MaterialTheme.colorScheme.primary)
                     Text(recipe.difficulty.name, color = MaterialTheme.colorScheme.secondary)
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PreferenceMatchCard(
+    recipeTags: List<RecipeTag>,
+    preferences: List<UserPreference>,
+) {
+    val matches = remember(recipeTags, preferences) {
+        recipeTags.mapNotNull { tag ->
+            preferences.firstOrNull { it.tagId == tag.tagId }?.let { preference -> tag to preference }
+        }
+    }
+
+    if (preferences.isEmpty()) return
+
+    ElevatedCard(
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Preference matches", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (matches.isEmpty()) {
+                Text(
+                    "Жоден тег цього рецепта поки не перетинається з твоїми preferences.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    matches.forEach { (tag, preference) ->
+                        AssistChip(
+                            onClick = {},
+                            label = {
+                                Text("${tag.tagName}: ${if (preference.preferenceType == PreferenceType.Like) "match" else "avoid"}")
+                            },
+                            colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
+                                containerColor = colorFromHex(preference.markerColor).copy(alpha = 0.18f),
+                                labelColor = colorFromHex(preference.markerColor),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PreferenceMarkers(
+    recipeTags: List<RecipeTag>,
+    preferences: List<UserPreference>,
+    compact: Boolean = false,
+) {
+    if (preferences.isEmpty()) return
+
+    val matches = remember(recipeTags, preferences) {
+        recipeTags.mapNotNull { tag ->
+            preferences.firstOrNull { it.tagId == tag.tagId }?.let { preference -> tag to preference }
+        }
+    }
+
+    if (matches.isEmpty()) return
+
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        matches.forEach { (tag, preference) ->
+            val color = colorFromHex(preference.markerColor)
+            AssistChip(
+                onClick = {},
+                label = {
+                    Text(
+                        if (compact) tag.tagName else "${tag.tagName} ${if (preference.preferenceType == PreferenceType.Like) "liked" else "avoid"}",
+                        maxLines = 1,
+                    )
+                },
+                colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
+                    containerColor = color.copy(alpha = 0.16f),
+                    labelColor = color,
+                ),
+                leadingIcon = {
+                    Box(
+                        modifier = Modifier
+                            .width(8.dp)
+                            .height(8.dp)
+                            .background(color, CircleShape),
+                    )
+                },
+            )
         }
     }
 }
@@ -925,6 +1049,17 @@ private fun formatTimer(totalSeconds: Long): String {
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
     return "%02d:%02d".format(minutes, seconds)
+}
+
+private fun colorFromHex(hex: String): Color {
+    val normalized = hex.removePrefix("#")
+    val parsed = when (normalized.length) {
+        3 -> normalized.map { "$it$it" }.joinToString("")
+        6 -> normalized
+        else -> return Color(0xFF65743A)
+    }
+    return runCatching { Color(android.graphics.Color.parseColor("#$parsed")) }
+        .getOrDefault(Color(0xFF65743A))
 }
 
 @Composable
