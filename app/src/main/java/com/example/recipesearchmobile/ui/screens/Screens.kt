@@ -2,7 +2,6 @@ package com.example.recipesearchmobile.ui.screens
 
 import android.app.Activity
 import android.view.WindowManager
-import com.example.recipesearchmobile.BuildConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,30 +17,27 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Divider
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -64,6 +60,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,22 +68,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.decode.SvgDecoder
 import coil.request.ImageRequest
-import coil.ImageLoader
+import com.example.recipesearchmobile.BuildConfig
 import com.example.recipesearchmobile.data.model.Difficulty
 import com.example.recipesearchmobile.data.model.PreferenceType
 import com.example.recipesearchmobile.data.model.Recipe
 import com.example.recipesearchmobile.data.model.UserPreference
 import com.example.recipesearchmobile.presentation.RecipeSearchUiState
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
@@ -107,9 +105,7 @@ fun HomeScreen(
             ),
     ) {
         when {
-            uiState.isBootstrapping -> {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-            }
+            uiState.isBootstrapping -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
 
             else -> {
                 LazyColumn(
@@ -128,7 +124,7 @@ fun HomeScreen(
                     item {
                         SectionHeader(
                             title = "Що вже є в базі",
-                            subtitle = "Швидкий вхід у каталог рецептів бекенду",
+                            subtitle = "Швидкий вхід у каталог рецептів з бекенду",
                         )
                     }
                     items(uiState.recipes, key = { it.recipeId ?: it.title.hashCode() }) { recipe ->
@@ -192,7 +188,10 @@ fun SearchScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(text = "Теги", style = MaterialTheme.typography.titleMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     uiState.tags.forEach { tag ->
                         FilterChip(
                             selected = uiState.selectedTagId == tag.tagId,
@@ -345,14 +344,26 @@ fun ProfileScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         Text("Додати вподобання", style = MaterialTheme.typography.titleLarge)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             uiState.tags.forEach { tag ->
                                 AssistChip(
                                     onClick = { selectedTagId = tag.tagId ?: 0 },
                                     label = { Text(tag.name) },
                                     leadingIcon = if (selectedTagId == tag.tagId) {
-                                        { Box(modifier = Modifier.width(8.dp).height(8.dp).background(MaterialTheme.colorScheme.primary, CircleShape)) }
-                                    } else null,
+                                        {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(8.dp)
+                                                    .height(8.dp)
+                                                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
                                 )
                             }
                         }
@@ -397,7 +408,10 @@ fun ProfileScreen(
                 }
             } else {
                 items(uiState.preferences, key = { it.userPreferencesId }) { preference ->
-                    PreferenceItem(preference = preference, onDelete = { onDeletePreference(preference.userPreferencesId) })
+                    PreferenceItem(
+                        preference = preference,
+                        onDelete = { onDeletePreference(preference.userPreferencesId) },
+                    )
                 }
             }
         }
@@ -446,8 +460,14 @@ fun RecipeDetailsScreen(
             }
 
             details == null -> {
-                Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(innerPadding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         Text("Не вдалося завантажити рецепт")
                         Button(onClick = onRetry) { Text("Спробувати ще раз") }
                     }
@@ -468,7 +488,10 @@ fun RecipeDetailsScreen(
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(details.recipe.description, style = MaterialTheme.typography.bodyLarge)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 details.tags.forEach { tag ->
                                     AssistChip(onClick = {}, label = { Text(tag.tagName) })
                                 }
@@ -479,7 +502,10 @@ fun RecipeDetailsScreen(
                         NutritionCard(recipe = details.recipe)
                     }
                     item {
-                        SectionHeader(title = "Інгредієнти", subtitle = "Вбудовані у `RecipeDto` з бекенду")
+                        SectionHeader(
+                            title = "Інгредієнти",
+                            subtitle = "Вбудовані у `RecipeDto` з бекенду",
+                        )
                     }
                     items(details.recipe.ingredients, key = { it.recipeIngredientId ?: it.ingredientId }) { ingredient ->
                         Row(
@@ -492,7 +518,19 @@ fun RecipeDetailsScreen(
                         HorizontalDivider()
                     }
                     item {
-                        SectionHeader(title = "Інструкції", subtitle = "Екран тримає дисплей активним під час приготування")
+                        SectionHeader(
+                            title = "Cooking mode",
+                            subtitle = "Покроковий перегляд, таймер з тексту та активний екран",
+                        )
+                    }
+                    item {
+                        CookingModeCard(instructions = details.recipe.instructions)
+                    }
+                    item {
+                        SectionHeader(
+                            title = "Повний текст інструкцій",
+                            subtitle = "Оригінальний опис рецепта без скорочень",
+                        )
                     }
                     item {
                         Surface(
@@ -606,7 +644,7 @@ private fun HomeHeroCard(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Анонімний сценарій з твого ТЗ вже готовий для мобільного клієнта",
+                        text = "Анонімний сценарій з ТЗ вже готовий для мобільного клієнта",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -640,9 +678,10 @@ private fun RecipeHeroCard(
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = RoundedCornerShape(24.dp),
     ) {
+        val context = LocalContext.current
         Column {
             AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
+                model = ImageRequest.Builder(context)
                     .data(recipe.imageUrl.toImageModel())
                     .crossfade(true)
                     .build(),
@@ -656,7 +695,10 @@ private fun RecipeHeroCard(
                 modifier = Modifier.padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     AssistChip(onClick = {}, label = { Text(recipe.difficulty.name) })
                     AssistChip(onClick = {}, label = { Text("${recipe.cookingMinutes} min") })
                     AssistChip(onClick = {}, label = { Text("${"%.1f".format(recipe.averageRating)}/5") })
@@ -674,6 +716,7 @@ private fun RecipeListItem(
     onRecipeClick: (Int) -> Unit,
 ) {
     val recipeId = recipe.recipeId ?: return
+    val context = LocalContext.current
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -685,7 +728,7 @@ private fun RecipeListItem(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
+                model = ImageRequest.Builder(context)
                     .data(recipe.imageUrl.toImageModel())
                     .crossfade(true)
                     .build(),
@@ -710,6 +753,137 @@ private fun RecipeListItem(
     }
 }
 
+@Composable
+private fun CookingModeCard(instructions: String) {
+    val steps = remember(instructions) { parseInstructionSteps(instructions) }
+    var currentStepIndex by rememberSaveable(instructions) { mutableIntStateOf(0) }
+    var timerRemainingSeconds by rememberSaveable(instructions, currentStepIndex) { mutableLongStateOf(0L) }
+    val currentStep = steps.getOrElse(currentStepIndex) { "" }
+    val suggestedMinutes = remember(currentStep) { extractSuggestedMinutes(currentStep) }
+
+    LaunchedEffect(timerRemainingSeconds) {
+        while (timerRemainingSeconds > 0) {
+            delay(1000)
+            timerRemainingSeconds -= 1
+        }
+    }
+
+    ElevatedCard {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Cooking mode", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Покроковий перегляд інструкцій з таймером для кроків, де розпізнано час.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                AssistChip(onClick = {}, label = { Text("${currentStepIndex + 1}/${steps.size}") })
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(18.dp),
+            ) {
+                Text(
+                    text = currentStep,
+                    modifier = Modifier.padding(18.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+
+            if (suggestedMinutes != null || timerRemainingSeconds > 0) {
+                TimerPanel(
+                    suggestedMinutes = suggestedMinutes,
+                    timerRemainingSeconds = timerRemainingSeconds,
+                    onStartSuggested = {
+                        val minutes = suggestedMinutes ?: return@TimerPanel
+                        timerRemainingSeconds = minutes * 60L
+                    },
+                    onStop = { timerRemainingSeconds = 0L },
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                OutlinedButton(
+                    onClick = { currentStepIndex = (currentStepIndex - 1).coerceAtLeast(0) },
+                    enabled = currentStepIndex > 0,
+                ) {
+                    Icon(Icons.Outlined.ChevronLeft, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Назад")
+                }
+                OutlinedButton(
+                    onClick = { currentStepIndex = (currentStepIndex + 1).coerceAtMost(steps.lastIndex) },
+                    enabled = currentStepIndex < steps.lastIndex,
+                ) {
+                    Text("Далі")
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = null)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimerPanel(
+    suggestedMinutes: Int?,
+    timerRemainingSeconds: Long,
+    onStartSuggested: () -> Unit,
+    onStop: () -> Unit,
+) {
+    ElevatedCard(
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f),
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(Icons.Outlined.Timer, contentDescription = null)
+                Column {
+                    Text(
+                        text = if (timerRemainingSeconds > 0) "Таймер працює" else "Таймер для кроку",
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = if (timerRemainingSeconds > 0) {
+                            formatTimer(timerRemainingSeconds)
+                        } else {
+                            suggestedMinutes?.let { "Знайдено: $it хв" } ?: "Час у кроці не знайдено"
+                        },
+                    )
+                }
+            }
+            if (timerRemainingSeconds > 0) {
+                TextButton(onClick = onStop) { Text("Стоп") }
+            } else if (suggestedMinutes != null) {
+                Button(onClick = onStartSuggested) { Text("Запустити") }
+            }
+        }
+    }
+}
+
 private fun String.toImageModel(): String? {
     if (isBlank()) return null
     if (startsWith("http://") || startsWith("https://")) return this
@@ -729,6 +903,28 @@ private fun rememberSvgImageLoader(): ImageLoader {
             .crossfade(true)
             .build()
     }
+}
+
+private fun parseInstructionSteps(instructions: String): List<String> {
+    val normalized = instructions
+        .replace("\r", "\n")
+        .split("\n")
+        .flatMap { line -> line.split(Regex("(?<=[.!?])\\s+")) }
+        .map { it.trim().trimStart('-', '•', ' ') }
+        .filter { it.isNotBlank() }
+
+    return if (normalized.isEmpty()) listOf("No instructions provided.") else normalized
+}
+
+private fun extractSuggestedMinutes(step: String): Int? {
+    val regex = Regex("(\\d{1,3})\\s*(хв|хвилин|minutes|min)", RegexOption.IGNORE_CASE)
+    return regex.find(step)?.groupValues?.get(1)?.toIntOrNull()
+}
+
+private fun formatTimer(totalSeconds: Long): String {
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    return "%02d:%02d".format(minutes, seconds)
 }
 
 @Composable
@@ -803,7 +999,10 @@ private fun EmptyStateCard(title: String, subtitle: String) {
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
